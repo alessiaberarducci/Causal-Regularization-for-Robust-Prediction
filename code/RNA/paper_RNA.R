@@ -185,7 +185,7 @@ write_mse_difference_histogram <- function(result, file, signed_log = FALSE) {
     class_order <- c("outside", "Cgamma")
     legend_order <- rev(class_order)
     legend_labels <- expression(C[gamma], "Outside " * C[gamma])
-    x_label <- bquote(.(x_label[[1L]]) ~ plain("(signed-log scale)"))
+    reference_x <- transform_difference(mean(mse_difference))
 
     # Make zero a bin edge so improvements and losses occupy separate bins.
     limits <- range(0, plotted_difference)
@@ -197,6 +197,7 @@ write_mse_difference_histogram <- function(result, file, signed_log = FALSE) {
     tick_labels <- formatC(raw_ticks, format = "fg", digits = 3)
   } else {
     x_label <- expression(MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[CR]))
+    reference_x <- 0
     plotted_difference <- mse_difference
     group <- current_data$class
     class_order <- names(histogram_colours)
@@ -251,7 +252,7 @@ write_mse_difference_histogram <- function(result, file, signed_log = FALSE) {
     )
     cumulative_counts <- cumulative_counts + current_counts
   }
-  graphics::abline(v = 0, lty = 2, lwd = 2.2, col = "black")
+  graphics::abline(v = reference_x, lty = 2, lwd = 2.2, col = "black")
   graphics::axis(1, at = x_ticks, labels = trimws(tick_labels),
                  gap.axis = if (signed_log) 0 else NA_real_)
   graphics::box(bty = "l")
