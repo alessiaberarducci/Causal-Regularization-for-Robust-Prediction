@@ -162,26 +162,60 @@ write_single_log_scatterplot(
   selected_scatter_results$n100, n100_log_scatter_file
 )
 
-write_mse_difference_histogram <- function(result, file) {
+write_mse_difference_histogram <- function(result, file, signed_log = FALSE) {
   current_data <- result$data
   mse_difference <- current_data$OLS - current_data$CV
   complete <- is.finite(mse_difference) & !is.na(current_data$class)
   current_data <- current_data[complete, , drop = FALSE]
   mse_difference <- mse_difference[complete]
 
-  class_order <- c("outside", "Cgamma", "C0")
   histogram_colours <- c(
     outside = "#009E73",
     Cgamma = "#E69F00",
     C0 = "#0072B2"
   )
-  data_range <- range(mse_difference)
-  data_padding <- max(0.001, 0.02 * diff(data_range))
-  plot_limits <- data_range + c(-1, 1) * data_padding
-  common_breaks <- seq(plot_limits[1], plot_limits[2], length.out = 81L)
+  x_label <- expression(
+    MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[gamma[scriptscriptstyle(plain("CV"))]])
+  )
+  if (signed_log) {
+    # A scale of 0.001 MSE units resolves differences near zero in the n = 100 sample.
+    transform_difference <- function(x) sign(x) * log1p(abs(x) / 0.001) / log(10)
+    plotted_difference <- transform_difference(mse_difference)
+    group <- ifelse(current_data$in_Cgamma, "Cgamma", "outside")
+    class_order <- c("outside", "Cgamma")
+    legend_order <- rev(class_order)
+    legend_labels <- expression(C[gamma], "Outside " * C[gamma])
+    x_label <- bquote(.(x_label[[1L]]) ~ plain("(signed-log scale)"))
+
+    # Make zero a bin edge so improvements and losses occupy separate bins.
+    limits <- range(0, plotted_difference)
+    left_bins <- max(1L, min(79L, round(80 * abs(limits[1]) / max(diff(limits), 1e-12))))
+    bin_width <- max(-limits[1] / left_bins, limits[2] / (80L - left_bins), 1e-12)
+    common_breaks <- seq.int(-left_bins, 80L - left_bins) * bin_width
+    raw_ticks <- c(-0.01, -0.001, 0, 0.001, 0.01, 0.1)
+    x_ticks <- transform_difference(raw_ticks)
+    tick_labels <- formatC(raw_ticks, format = "fg", digits = 3)
+  } else {
+    x_label <- expression(MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[CR]))
+    plotted_difference <- mse_difference
+    group <- current_data$class
+    class_order <- names(histogram_colours)
+    legend_order <- class_order
+    legend_labels <- as.expression(list(
+      bquote("Outside " * C[gamma] * ": " * .(sum(group == "outside"))),
+      bquote(C[gamma] * "\\" * C[0] * ": " * .(sum(group == "Cgamma"))),
+      bquote(C[0] * ": " * .(sum(group == "C0")))
+    ))
+    data_range <- range(mse_difference)
+    data_padding <- max(0.001, 0.02 * diff(data_range))
+    plot_limits <- data_range + c(-1, 1) * data_padding
+    common_breaks <- seq(plot_limits[1], plot_limits[2], length.out = 81L)
+    x_ticks <- sort(unique(c(pretty(plot_limits), 0)))
+    tick_labels <- format(x_ticks, trim = TRUE)
+  }
   class_counts <- vapply(class_order, function(current_class) {
     graphics::hist(
-      mse_difference[current_data$class == current_class],
+      plotted_difference[group == current_class],
       breaks = common_breaks, plot = FALSE
     )$counts
   }, numeric(80L))
@@ -192,19 +226,17 @@ write_mse_difference_histogram <- function(result, file) {
     family = "serif", useDingbats = FALSE
   )
   on.exit(grDevices::dev.off())
-  old_par <- graphics::par(
+  graphics::par(
     family = "serif", mar = c(5.0, 5.0, 1.2, 0.8), bty = "l",
     cex.axis = 1.15, cex.lab = 1.20
   )
-  on.exit(graphics::par(old_par), add = TRUE)
 
   graphics::plot(
     NA, NA, type = "n",
     xlim = range(common_breaks), ylim = c(0, max(total_counts) * 1.08),
-    xlab = expression(
-      MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[CR])
-    ),
-    ylab = "Frequency", main = "", bty = "l", xaxt = "n"
+    xlab = x_label,
+    ylab = "Frequency", main = "", bty = "l", xaxt = "n",
+    yaxs = if (signed_log) "i" else "r"
   )
   cumulative_counts <- rep(0, length(total_counts))
   for (current_class in class_order) {
@@ -220,22 +252,14 @@ write_mse_difference_histogram <- function(result, file) {
     cumulative_counts <- cumulative_counts + current_counts
   }
   graphics::abline(v = 0, lty = 2, lwd = 2.2, col = "black")
-  x_ticks <- sort(unique(c(pretty(plot_limits), 0)))
-  graphics::axis(1, at = x_ticks, labels = format(x_ticks, trim = TRUE))
+  graphics::axis(1, at = x_ticks, labels = trimws(tick_labels),
+                 gap.axis = if (signed_log) 0 else NA_real_)
   graphics::box(bty = "l")
   graphics::legend(
     "topright",
-    legend = as.expression(list(
-      bquote("Outside " * C[gamma] * ": " * .(
-        sum(current_data$class == "outside")
-      )),
-      bquote(C[gamma] * "\\" * C[0] * ": " * .(
-        sum(current_data$class == "Cgamma")
-      )),
-      bquote(C[0] * ": " * .(sum(current_data$class == "C0")))
-    )),
-    fill = histogram_colours[class_order],
-    border = histogram_colours[class_order],
+    legend = legend_labels,
+    fill = histogram_colours[legend_order],
+    border = histogram_colours[legend_order],
     bty = "n"
   )
 }
@@ -254,5 +278,5 @@ write_mse_difference_histogram(
 )
 write_mse_difference_histogram(
   selected_scatter_results$n100,
-  n100_difference_histogram_file
+  n100_difference_histogram_file, signed_log = TRUE
 )
