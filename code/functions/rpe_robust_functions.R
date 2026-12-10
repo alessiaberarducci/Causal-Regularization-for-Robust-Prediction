@@ -298,11 +298,6 @@ compare_rpe_subsamples <- function(
         M_gamma - M_test, symmetric = TRUE, only.values = TRUE
       )$values)
     }, numeric(1))
-    min_eigen_C0 <- vapply(test_moments, function(M_test) {
-      min(eigen(
-        M_0 - M_test, symmetric = TRUE, only.values = TRUE
-      )$values)
-    }, numeric(1))
 
     membership <- data.frame(
       environment = names(test_moments),
@@ -311,9 +306,7 @@ compare_rpe_subsamples <- function(
       max_Me_below_min_Mgamma = lambda_max_Me < lambda_min_Mgamma,
       in_Cgamma_zero = min_eigen_Cgamma >= 0,
       minimum_eigenvalue_Cgamma = min_eigen_Cgamma,
-      minimum_eigenvalue_C0 = min_eigen_C0,
       in_Cgamma = min_eigen_Cgamma >= -membership_tolerance,
-      in_C0 = min_eigen_C0 >= -membership_tolerance,
       row.names = NULL
     )
     result <- merge(risks, membership, by = "environment", sort = FALSE)
@@ -323,12 +316,9 @@ compare_rpe_subsamples <- function(
     result$sample_label <- sample_label
     result$gamma_cv <- gamma_cv
     result$membership_tolerance <- membership_tolerance
-    result$class <- ifelse(
-      result$in_C0, "C0",
-      ifelse(result$in_Cgamma, "Cgamma", "outside")
-    )
     result$class <- factor(
-      result$class, levels = c("outside", "Cgamma", "C0")
+      ifelse(result$in_Cgamma, "Cgamma", "outside"),
+      levels = c("outside", "Cgamma")
     )
 
     list(
@@ -367,7 +357,7 @@ summarize_rpe_subsamples <- function(experiment_results) {
       gamma_cv = result$gamma_cv,
       test_environments = nrow(current),
       in_Cgamma = sum(current$in_Cgamma),
-      in_C0 = sum(current$in_C0),
+      outside_Cgamma = sum(!current$in_Cgamma),
       proportion_CV_better = mean(current$CV < current$OLS),
       worst_risk_OLS = worst_risk_ols,
       worst_risk_CV = worst_risk_cv,

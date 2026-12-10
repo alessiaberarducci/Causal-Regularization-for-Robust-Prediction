@@ -29,7 +29,7 @@ sample_sizes <- c(850L, 650L, 500L, 250L, 150L, 100L)
 # Cgamma membership uses lambda_min(M_gamma - M_e) >= -membership_tolerance.
 # The paper uses 0.05. Set this to 0 for the exact nonnegative criterion.
 membership_tolerance <- 0.05
-print_environment_details <- TRUE  # Print every test environment for each training sample.
+print_environment_details <- FALSE  # Set TRUE to also print the individual test environments.
 
 environment_column <- "interventions"
 observed_genes <- c(
@@ -114,7 +114,7 @@ cutoff_label <- format(-membership_tolerance, trim = TRUE)
 if (print_environment_details) {
   cat(sprintf("\nSELECTED MEMBERSHIP TOLERANCE = %g\n", membership_tolerance))
   cat("min_diff = lambda_min(M_gamma - M_e). below = [max_Me < min_Mgamma].\n")
-  cat(sprintf("in_zero uses min_diff >= 0. in_selected uses min_diff >= %s.\n",
+  cat(sprintf("in_tol0 uses min_diff >= 0. in_selected uses min_diff >= %s.\n",
               cutoff_label))
   for (fit in experiment_results) {
     cat(sprintf("\nn1 = %d, n2 = %d, gamma_CV = %g, min_Mgamma = %.8g\n",
@@ -124,28 +124,12 @@ if (print_environment_details) {
       max_Me = fit$data$lambda_max_Me,
       min_diff = fit$data$minimum_eigenvalue_Cgamma,
       below = fit$data$max_Me_below_min_Mgamma,
-      in_zero = fit$data$in_Cgamma_zero,
+      in_tol0 = fit$data$in_Cgamma_zero,
       in_selected = fit$data$in_Cgamma
     )
     print(details, row.names = FALSE, max = nrow(details) * ncol(details))
   }
 }
-
-cat(sprintf("Full training sample: n1 = %d, n2 = %d\n", nrow(full_training$Xe), nrow(full_training$Xo)))
-cat(sprintf("SELECTED TOLERANCE = %g. Inside Cgamma if the minimum eigenvalue is >= %s.\n",
-            membership_tolerance, cutoff_label))
-print(summary_table, row.names = FALSE)
-cat("Worst-risk comparison at each gamma_CV:\n")
-print(
-  combined_worst_risks[, c(
-    "sample_label", "gamma_cv", "method",
-    "Rdelta_plus", "Rplus", "worst_risk_Rgamma"
-  )],
-  row.names = FALSE
-)
-
-cat("\nTraining eigenvalues, from smallest to largest within each fit:\n")
-print(training_eigenvalues, row.names = FALSE, max = nrow(training_eigenvalues) * ncol(training_eigenvalues))
 
 # Positive definiteness and membership counts ----
 eigenvalue_summary <- do.call(rbind, lapply(experiment_results, function(fit) {
@@ -160,29 +144,31 @@ eigenvalue_summary <- do.call(rbind, lapply(experiment_results, function(fit) {
     largest_min_diff = max(tests$minimum_eigenvalue_Cgamma),
     test_environments = nrow(tests),
     max_Me_below_min_Mgamma = sum(tests$max_Me_below_min_Mgamma),
-    inside_zero = sum(tests$in_Cgamma_zero),
-    inside_selected = sum(tests$in_Cgamma)
+    in_Cgamma_tol_0 = sum(tests$in_Cgamma_zero),
+    in_Cgamma_tol_selected = sum(tests$in_Cgamma)
   )
 }))
 row.names(eigenvalue_summary) <- NULL
-cat(sprintf("\nEigenvalue summary. Selected tolerance = %g; exact tolerance = 0.\n",
-            membership_tolerance))
-print(eigenvalue_summary, row.names = FALSE)
-cat("The strict comparison max_Me < min_Mgamma is sufficient for membership.\n")
-
+# One row per training sample. View(environment_eigenvalues) shows the individual tests.
+membership_summary <- with(eigenvalue_summary, data.frame(
+  n1, n2, gamma_cv,
+  tested = test_environments,
+  below = max_Me_below_min_Mgamma,
+  in_tol0 = in_Cgamma_tol_0, out_tol0 = test_environments - in_Cgamma_tol_0,
+  in_tol = in_Cgamma_tol_selected, out_tol = test_environments - in_Cgamma_tol_selected
+))
 membership_overview <- data.frame(
   criterion = c("exact", "selected"),
   tolerance = c(0, membership_tolerance),
   training_samples = nrow(eigenvalue_summary),
-  samples_with_any_inside = c(sum(eigenvalue_summary$inside_zero > 0),
-                              sum(eigenvalue_summary$inside_selected > 0)),
+  samples_with_any_inside = c(sum(eigenvalue_summary$in_Cgamma_tol_0 > 0),
+                              sum(eigenvalue_summary$in_Cgamma_tol_selected > 0)),
   distinct_test_environments = length(unique(environment_eigenvalues$environment)),
   environments_ever_inside = c(
     length(unique(environment_eigenvalues$environment[environment_eigenvalues$in_Cgamma_zero])),
     length(unique(environment_eigenvalues$environment[environment_eigenvalues$in_Cgamma_selected]))
   )
 )
-print(membership_overview, row.names = FALSE)
 
 # Figure 8 and the n = 100 MSE comparison ----
 n100 <- experiment_results[["100"]]
@@ -207,9 +193,83 @@ paper_summary <- do.call(rbind, lapply(c("all", "inside", "outside"), function(g
              reduction_percent = 100 * group_mean(gain) / group_mean(test$OLS[rows]),
              largest_reduction = gain[best], environment = test$environment[rows][best])
 }))
-nonempty_groups <- paper_summary$environments > 0L
-print(paper_summary[nonempty_groups, ], row.names = FALSE)
-for (group in paper_summary$group[!nonempty_groups]) {
-  cat(sprintf("%s: 0 test environments at tolerance %g. MSE statistics are undefined.\n",
-              group, membership_tolerance))
+
+all_tests <- paper_summary[paper_summary$group == "all", ]
+
+# Console summary. Full-precision diagnostics remain in the tables above.
+console_summary <- with(membership_summary, data.frame(
+  n1, n2, gammaCV = gamma_cv,
+  below, tested,
+  exact = paste(in_tol0, out_tol0, sep = "/"),
+  selected = paste(in_tol, out_tol, sep = "/")
+))
+
+sample_columns <- c("n1", "n2", "gammaCV")
+
+cat("\nTraining eigenvalues of M_plus and M_gamma (gamma = gamma_cv)\n")
+cat("Values are ordered from smallest to largest for each sample.\n")
+print(training_eigenvalues, row.names = FALSE,
+      max = nrow(training_eigenvalues) * ncol(training_eigenvalues))
+
+cat("\nlambda_max(M_e) < lambda_min(M_gamma)\n")
+cat("Sufficient condition for membership in Cgamma.\n")
+eigenvalue_check <- console_summary[sample_columns]
+eigenvalue_check[["Satisfy inequality"]] <- console_summary$below
+eigenvalue_check[["Environments tested"]] <- console_summary$tested
+print(eigenvalue_check, row.names = FALSE)
+
+cat("\nlambda_min(M_gamma - M_e) >= 0\n")
+cat("Exact membership in Cgamma uses this inequality.\n")
+cat(sprintf("Inside/outside counts. Selected tolerance = %g.\n", membership_tolerance))
+membership_check <- console_summary[sample_columns]
+membership_check[["in/out (>= 0)"]] <- console_summary$exact
+if (membership_tolerance > 0) {
+  membership_check[[paste0("in/out (>= ", cutoff_label, ")")]] <- console_summary$selected
+}
+print(membership_check, row.names = FALSE)
+
+cat(sprintf("\nM_plus positive definite in %d/%d training samples.\n",
+            sum(eigenvalue_summary$Mplus_positive_definite), nrow(eigenvalue_summary)))
+cat(sprintf("\nWe used %d training samples (the full sample and %d subsamples).\n",
+            nrow(membership_summary), length(sample_sizes)))
+cat("At tolerance 0, Cgamma contains at least one test environment\n")
+cat(sprintf("for %d of the %d training samples.\n",
+            membership_overview$samples_with_any_inside[1], nrow(membership_summary)))
+sample_labels <- c("full sample", paste("n =", sample_sizes))
+samples_inside_at_zero <- sample_labels[membership_summary$in_tol0 > 0]
+if (length(samples_inside_at_zero) > 0) {
+  writeLines(strwrap(paste(samples_inside_at_zero, collapse = ", "), width = 60, indent = 2))
+}
+if (membership_tolerance > 0) {
+  cat(sprintf("At tolerance %g, Cgamma contains at least one test environment\n",
+              membership_tolerance))
+  cat(sprintf("for %d of the %d training samples.\n",
+              membership_overview$samples_with_any_inside[2], nrow(membership_summary)))
+}
+
+# Compare test MSE at each training size. Each test environment counts once.
+mse_by_sample <- do.call(rbind, lapply(experiment_results, function(fit) {
+  gain <- fit$data$OLS - fit$data$CV
+  data.frame(
+    n1 = fit$sample_size_e, n2 = fit$sample_size_o, gammaCV = fit$gamma_cv,
+    CR_wins = sum(gain > 0), OLS_wins = sum(gain < 0), equal = sum(gain == 0),
+    pct_CR_wins = 100 * mean(gain > 0)
+  )
+}))
+
+cat("\nCR versus OLS on all test environments\n")
+cat("In each environment the method with the lower test MSE wins.\n")
+mse_comparison <- with(mse_by_sample, data.frame(
+  n1, n2, gammaCV,
+  "CR wins" = CR_wins, "OLS wins" = OLS_wins, "Ties" = equal,
+  "CR win %" = round(pct_CR_wins, 1),
+  check.names = FALSE
+))
+print(mse_comparison, row.names = FALSE)
+
+# Eigenvalue tables in the RStudio Data Viewer ----
+if (interactive() && Sys.getenv("RSTUDIO") == "1") {
+  View(eigenvalue_summary)
+  View(environment_eigenvalues)
+  View(training_eigenvalues)
 }
