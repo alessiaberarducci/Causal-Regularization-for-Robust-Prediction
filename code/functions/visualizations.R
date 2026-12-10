@@ -35,7 +35,7 @@ plot_bias_variance_path <- function(
     mar = if (is.null(file)) c(4.2, 4.5, 1.0, 1.0) else c(7.2, 5.2, 1.2, 1.2),
     mgp = c(2.7, 0.8, 0), cex.axis = 1.15, cex.lab = 1.15
   )
-  on.exit(graphics::par(old_par), add = TRUE)
+  if (is.null(file)) on.exit(graphics::par(old_par), add = TRUE)
 
   colours <- c("#D6523C", "#0077B6")
   matplot(
@@ -43,7 +43,8 @@ plot_bias_variance_path <- function(
     lwd = 2.2, col = colours,
     xlab = if (log_x) expression(gamma~"(log scale)") else expression(gamma),
     ylab = expression("Error relative to"~beta[RL]),
-    ylim = range(0, curves, finite = TRUE), axes = FALSE, xaxs = "i", yaxs = "i"
+    xlim = c(0, max(x)), ylim = range(0, curves, finite = TRUE),
+    axes = FALSE, xaxs = "i", yaxs = "i"
   )
   if (log_x) {
     ticks <- unique(c(0, 1, 10^(0:floor(log10(max(gamma))))))
@@ -68,7 +69,7 @@ plot_bias_variance_path <- function(
       best_x + if (label_on_right) 0.02 * diff(plot_limits[1:2]) else
         -0.02 * diff(plot_limits[1:2]),
       plot_limits[4],
-      labels = bquote(gamma[CV] == .(round(best_gamma, 2))),
+      labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(best_gamma, 2))),
       adj = c(if (label_on_right) 0 else 1, 1), cex = 1.15
     )
   }
@@ -98,12 +99,61 @@ ensure_interactive_plot_device <- function(width, height) {
   invisible(needs_device)
 }
 
+open_simulation_pdf <- function(file, width, height, family) {
+  if (family == "serif") {
+    grDevices::pdf(file, width = width, height = height, family = family, useDingbats = FALSE)
+  } else if (Sys.info()[["sysname"]] == "Darwin" &&
+             !nzchar(suppressWarnings(grDevices::grSoftVersion()[["cairo"]]))) {
+    # The CRAN build on macOS can run without XQuartz. Quartz embeds the math font.
+    grDevices::quartz(type = "pdf", file = file, width = width, height = height, family = family)
+  } else {
+    grDevices::cairo_pdf(file, width = width, height = height, family = family)
+  }
+}
+
+# Draw on the PDF device and, in an interactive session, on the active screen device.
+draw_paper_plot <- function(file, width, height, draw, family = "serif",
+                            screen_size = c(width, height)) {
+  if (!is.null(file)) {
+    open_simulation_pdf(file, width, height, family)
+    device <- grDevices::dev.cur()
+    tryCatch(draw(FALSE), finally = grDevices::dev.off(device))
+  }
+  if (interactive() || is.null(file)) {
+    if (grDevices::dev.cur() == 1L) grDevices::dev.new()
+    previous <- graphics::par(no.readonly = TRUE)
+    on.exit(graphics::par(previous))
+    graphics::par(mfrow = c(1, 1), family = "serif")
+    scale <- min(1, grDevices::dev.size("in") / screen_size)
+    graphics::par(cex = scale, mex = 1)
+    draw(TRUE)
+  }
+  invisible(file)
+}
+
+# Fonts that contain the mathematical star and the double-struck R used in the paper.
+screen_math_family <- function() {
+  if (names(grDevices::dev.cur()) %in% c("pdf", "postscript")) return(par("family"))
+  switch(Sys.info()[["sysname"]], Darwin = "STIXGeneral", Windows = "Cambria Math", "DejaVu Sans")
+}
+
+# Position the legend in the bottom margin, below the x-axis title.
+screen_legend <- function(legend, ..., ncol = 1L, cex = 1) {
+  plot_bottom <- grconvertY(0, from = "npc", to = "inches")
+  line_height <- par("csi") * par("mex")
+  x <- grconvertX(0.5, from = "npc", to = "user")
+  y <- grconvertY(plot_bottom - 3.8 * line_height, from = "inches", to = "user")
+  graphics::legend(x, y, legend = legend, ..., ncol = ncol, cex = cex,
+                   xjust = 0.5, yjust = 1, xpd = NA)
+}
+
 plot_cv_risk <- function(
     cv_result, gamma_grid, file = NULL, x_max = 50, rdelta = NULL,
     ci_lower = NULL, ci_upper = NULL,
     rdelta_lower = NULL, rdelta_upper = NULL,
     fold_colour = "grey35", average_colour = "black",
-    fold_lty = "dotted") {
+    fold_lty = "dotted", show_folds = TRUE, x_ticks = NULL,
+    pdf_family = "STIXGeneral") {
   foldwise <- as.matrix(cv_result$foldwise_rdelta)
   if (ncol(foldwise) != length(gamma_grid)) {
     if (nrow(foldwise) == length(gamma_grid)) {
@@ -138,119 +188,124 @@ plot_cv_risk <- function(
   x_max <- min(x_max, max(gamma))
   keep <- gamma <= x_max
   plotted_risks <- c(
-    foldwise[, keep], average[keep], rdelta[keep],
+    if (show_folds) foldwise[, keep], average[keep], rdelta[keep],
     ci_lower[keep], ci_upper[keep],
     rdelta_lower[keep], rdelta_upper[keep]
   )
-  risk_range <- range(0, plotted_risks, finite = TRUE)
+  risk_range <- range(if (show_folds) 0, plotted_risks, finite = TRUE)
   y_padding <- max(0.02, 0.08 * diff(risk_range))
-  y_min <- if (risk_range[1] < 0) risk_range[1] - y_padding else 0
+  y_min <- if (!show_folds || risk_range[1] < 0) risk_range[1] - y_padding else 0
   y_max <- risk_range[2] + y_padding
 
-  if (!is.null(file)) {
-    grDevices::pdf(file, width = 7, height = 5, family = "serif", useDingbats = FALSE)
-  } else {
-    ensure_interactive_plot_device(width = 7, height = 5)
-    layout(1)
-    par(mfrow = c(1, 1))
-  }
-  on.exit(if (!is.null(file)) grDevices::dev.off(), add = TRUE)
-  interactive_plot <- is.null(file)
-  old_par <- graphics::par(
-    family = "serif", lend = "round", ljoin = "round",
-    mar = if (interactive_plot) {
-      c(2.2, 2.4, 0.4, 0.4)
-    } else {
-      c(8.2, 5.2, 1.2, 1.2)
-    },
-    mgp = if (interactive_plot) c(1.25, 0.35, 0) else c(2.7, 0.8, 0),
-    cex.axis = 1.15,
-    cex.lab = 1.15
-  )
-  on.exit(graphics::par(old_par), add = TRUE)
+  draw_paper_plot(file, 7, 5, family = pdf_family, draw = function(interactive_plot) {
+    graphics::par(
+      family = if (interactive_plot) "" else pdf_family, lend = "round", ljoin = "round",
+      mar = if (interactive_plot) {
+        c(6.0, 4.8, 1.4, 1.8)
+      } else {
+        c(8.2, 5.2, 1.2, 1.2)
+      },
+      mgp = c(2.7, 0.8, 0),
+      cex.axis = 1.15,
+      cex.lab = 1.15
+    )
 
-  plot(
-    gamma[keep], average[keep], type = "n",
-    xlim = c(0, x_max), ylim = c(y_min, y_max),
-    xlab = expression(gamma),
-    ylab = if (is.null(rdelta)) {
-      expression(widehat(R)[Delta]^"+")
+    plot(
+      gamma[keep], average[keep], type = "n",
+      xlim = c(0, x_max), ylim = c(y_min, y_max),
+      xlab = expression(gamma),
+      ylab = if (!show_folds && is.null(rdelta)) {
+        expression(widehat(R)[Delta]^"+")
+      } else if (is.null(rdelta)) {
+        expression(plain("\u211D")[Delta]^"+")
+      } else {
+        expression(plain("\u211D")[Delta]^"+"~"and"~widehat(R)[Delta])
+      },
+      # The double-struck R in the risk label needs a mathematical font on Quartz.
+      family = if (interactive_plot && (show_folds || !is.null(rdelta))) {
+        screen_math_family()
+      } else par("family"),
+      axes = FALSE, xaxs = "i", yaxs = "i"
+    )
+    if (is.null(x_ticks)) x_ticks <- pretty(c(0, x_max), n = 6)
+    if (interactive_plot) {
+      axis(1, at = x_ticks[x_ticks >= 0 & x_ticks <= x_max])
     } else {
-      expression(widehat(R)[Delta]^"+"~"and"~widehat(R)[Delta])
-    },
-    axes = FALSE, xaxs = "i", yaxs = "i"
-  )
-  x_ticks <- pretty(c(0, x_max), n = 6)
-  axis(1, at = x_ticks, labels = FALSE)
-  mtext(x_ticks, side = 1, at = x_ticks, line = 0.6, cex = 1.15)
-  axis(2, las = 1)
-  box(bty = "l", lwd = 1.1)
-  if (!is.null(ci_lower) && !is.null(ci_upper)) {
-    polygon(
-      c(gamma[keep], rev(gamma[keep])),
-      c(ci_lower[keep], rev(ci_upper[keep])),
-      border = NA, col = grDevices::adjustcolor("grey45", alpha.f = 0.18)
-    )
-  }
-  if (!is.null(rdelta_lower) && !is.null(rdelta_upper)) {
-    polygon(
-      c(gamma[keep], rev(gamma[keep])),
-      c(rdelta_lower[keep], rev(rdelta_upper[keep])),
-      border = NA, col = grDevices::adjustcolor("#D6523C", alpha.f = 0.14)
-    )
-  }
-  for (i in seq_len(nrow(foldwise))) {
+      axis(1, at = x_ticks, labels = FALSE)
+      mtext(x_ticks, side = 1, at = x_ticks, line = 0.6, cex = 1.15)
+    }
+    axis(2, las = 1)
+    box(bty = "l", lwd = 1.1)
+    if (!is.null(ci_lower) && !is.null(ci_upper)) {
+      polygon(
+        c(gamma[keep], rev(gamma[keep])),
+        c(ci_lower[keep], rev(ci_upper[keep])),
+        border = NA, col = grDevices::adjustcolor("grey45", alpha.f = 0.18)
+      )
+    }
+    if (!is.null(rdelta_lower) && !is.null(rdelta_upper)) {
+      polygon(
+        c(gamma[keep], rev(gamma[keep])),
+        c(rdelta_lower[keep], rev(rdelta_upper[keep])),
+        border = NA, col = grDevices::adjustcolor("#D6523C", alpha.f = 0.14)
+      )
+    }
+    if (show_folds) {
+      for (i in seq_len(nrow(foldwise))) {
+        lines(gamma[keep], foldwise[i, keep], lty = fold_lty, lwd = 1.25, col = fold_colour)
+      }
+    }
     lines(
-      gamma[keep], foldwise[i, keep],
-      lty = fold_lty, lwd = 1.25, col = "grey35"
+      gamma[keep], average[keep],
+      lty = "solid", lwd = 2.2, col = average_colour
     )
-  }
-  lines(
-    gamma[keep], average[keep],
-    lty = "solid", lwd = 2.2, col = average_colour
-  )
-  if (!is.null(rdelta)) {
-    abline(h = 0, lty = "dashed", lwd = 1.1, col = "grey45")
-    lines(
-      gamma[keep], rdelta[keep],
-      lty = "longdash", lwd = 2.0, col = "#D6523C"
+    if (!is.null(rdelta)) {
+      abline(h = 0, lty = "dashed", lwd = 1.1, col = "grey45")
+      lines(
+        gamma[keep], rdelta[keep],
+        lty = "longdash", lwd = 2.0, col = "#D6523C"
+      )
+    }
+    abline(v = gamma[best], lty = "dotdash", lwd = 1.4, col = "grey20")
+    text(
+      min(gamma[best] + 1, x_max - 8), y_max,
+      labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(gamma[best], 2))),
+      adj = c(0, 1), cex = 1.15
     )
-  }
-  abline(v = gamma[best], lty = "dotdash", lwd = 1.4, col = "grey20")
-  text(
-    min(gamma[best] + 1, x_max - 8), y_max,
-    labels = bquote(gamma[CV] == .(round(gamma[best], 2))),
-    adj = c(0, 1), cex = 1.15
-  )
-  legend_labels <- c("Average", "Fold-specific")
-  legend_types <- c("solid", fold_lty)
-  legend_widths <- c(2.2, 1.25)
-  legend_colours <- c(average_colour, fold_colour)
-  if (!is.null(rdelta)) {
-    legend_labels <- c(legend_labels, "Rdelta")
-    legend_types <- c(legend_types, "longdash")
-    legend_widths <- c(legend_widths, 2.0)
-    legend_colours <- c(legend_colours, "#D6523C")
-  }
-  if (interactive_plot) {
-    legend(
-      "bottomright", inset = 0.02,
-      legend = legend_labels,
-      lty = legend_types, lwd = legend_widths,
-      col = legend_colours, bty = "n", cex = 1.0
-    )
-  } else {
-    plot_limits <- par("usr")
-    legend(
-      x = mean(plot_limits[1:2]),
-      y = plot_limits[3] - 0.24 * diff(plot_limits[3:4]),
-      xjust = 0.5, yjust = 1, xpd = NA, horiz = TRUE,
-      legend = legend_labels,
-      lty = legend_types, lwd = legend_widths,
-      col = legend_colours, bty = "n", cex = 1.0
-    )
-  }
-  invisible(file)
+    legend_labels <- expression("Average", "Fold-specific")
+    legend_types <- c("solid", fold_lty)
+    legend_widths <- c(2.2, 1.25)
+    legend_colours <- c(average_colour, fold_colour)
+    if (!is.null(rdelta)) {
+      legend_labels <- c(legend_labels, expression(widehat(R)[Delta]))
+      legend_types <- c(legend_types, "longdash")
+      legend_widths <- c(legend_widths, 2.0)
+      legend_colours <- c(legend_colours, "#D6523C")
+    }
+    if (!show_folds) {
+      legend_labels <- as.character(legend_labels[-2L])
+      legend_types <- legend_types[-2L]
+      legend_widths <- legend_widths[-2L]
+      legend_colours <- legend_colours[-2L]
+    }
+    if (interactive_plot) {
+      screen_legend(
+        legend = legend_labels, ncol = length(legend_labels),
+        lty = legend_types, lwd = legend_widths,
+        col = legend_colours, bty = "n", cex = 1.0
+      )
+    } else {
+      plot_limits <- par("usr")
+      legend(
+        x = mean(plot_limits[1:2]),
+        y = plot_limits[3] - 0.24 * diff(plot_limits[3:4]),
+        xjust = 0.5, yjust = 1, xpd = NA, horiz = TRUE,
+        legend = legend_labels,
+        lty = legend_types, lwd = legend_widths,
+        col = legend_colours, bty = "n", cex = 1.0
+      )
+    }
+  })
 }
 
 plot_beta_path <- function(
@@ -262,7 +317,8 @@ plot_beta_path <- function(
     legend_y_offset = 0.24,
     pdf_width = 7, pdf_height = 5, bottom_margin = 8.2,
     y_limits = NULL, coefficient_names = NULL,
-    reference_label = "star", truth_label = "true", log_x = FALSE) {
+    reference_label = "star", truth_label = "true", log_x = FALSE,
+    function_notation = FALSE, pdf_family = "STIXGeneral") {
   legend_align <- match.arg(legend_align)
   colours <- c("#D6523C", "#0077B6")
   if (nrow(beta_gamma) > 2) {
@@ -307,127 +363,123 @@ plot_beta_path <- function(
     as.numeric(y_limits)
   }
 
-  if (!is.null(file)) {
-    grDevices::pdf(
-      file, width = pdf_width, height = pdf_height,
-      family = "serif", useDingbats = FALSE
-    )
-  } else {
-    ensure_interactive_plot_device(
-      width = pdf_width, height = pdf_height
-    )
-    layout(1)
-    par(mfrow = c(1, 1))
-  }
-  on.exit(if (!is.null(file)) grDevices::dev.off(), add = TRUE)
-  interactive_plot <- is.null(file)
-  old_par <- graphics::par(
-    family = "serif", lend = "round", ljoin = "round",
-    mar = if (interactive_plot) {
-      c(2.2, 2.4, 0.4, 0.4)
-    } else {
-      c(bottom_margin, 5.2, 1.2, 1.2)
-    },
-    mgp = if (interactive_plot) c(1.25, 0.35, 0) else c(2.7, 0.8, 0),
-    cex.axis = 1.15,
-    cex.lab = 1.15
-  )
-  on.exit(graphics::par(old_par), add = TRUE)
+  label_count <- nrow(beta_gamma) * if (is.null(beta_true)) 2L else 3L
+  screen_columns <- if (is.null(legend_ncol)) ceiling(label_count / 2) else legend_ncol
+  screen_rows <- ceiling(label_count / screen_columns)
 
-  matplot(
-    x_values[keep], t(beta_gamma[, keep, drop = FALSE]),
-    type = "l", lty = "solid", lwd = 2.0, col = colours,
-    xlim = c(0, x_max_plot), ylim = limits,
-    xlab = if (log_x) expression(gamma~"(log scale)") else expression(gamma),
-    ylab = expression(beta(gamma)),
-    axes = FALSE, xaxs = "i"
-  )
-  if (!is.null(beta_lower) && !is.null(beta_upper)) {
-    for (j in seq_len(nrow(beta_gamma))) {
-      polygon(
-        c(x_values[keep], rev(x_values[keep])),
-        c(beta_lower[j, keep], rev(beta_upper[j, keep])),
-        border = NA, col = grDevices::adjustcolor(colours[j], alpha.f = 0.16)
+  draw_paper_plot(file, pdf_width, pdf_height, family = pdf_family, draw = function(interactive_plot) {
+    graphics::par(
+      family = if (interactive_plot) "" else pdf_family, lend = "round", ljoin = "round",
+      mar = if (interactive_plot) {
+        c(4.3 + 1.8 * screen_rows, 4.8, 1.4, 1.8)
+      } else {
+        c(bottom_margin, 5.2, 1.2, 1.2)
+      },
+      mgp = c(2.7, 0.8, 0),
+      cex.axis = 1.15,
+      cex.lab = 1.15
+    )
+
+    matplot(
+      x_values[keep], t(beta_gamma[, keep, drop = FALSE]),
+      type = "l", lty = "solid", lwd = 2.0, col = colours,
+      xlim = c(0, x_max_plot), ylim = limits,
+      xlab = if (log_x) expression(gamma~"(log scale)") else expression(gamma),
+      ylab = if (function_notation) expression(beta(gamma)) else expression(beta[gamma]),
+      axes = FALSE, xaxs = "i"
+    )
+    if (!is.null(beta_lower) && !is.null(beta_upper)) {
+      for (j in seq_len(nrow(beta_gamma))) {
+        polygon(
+          c(x_values[keep], rev(x_values[keep])),
+          c(beta_lower[j, keep], rev(beta_upper[j, keep])),
+          border = NA, col = grDevices::adjustcolor(colours[j], alpha.f = 0.16)
+        )
+      }
+      matlines(
+        x_values[keep], t(beta_gamma[, keep, drop = FALSE]),
+        lty = "solid", lwd = 2.0, col = colours
       )
     }
-    matlines(
-      x_values[keep], t(beta_gamma[, keep, drop = FALSE]),
-      lty = "solid", lwd = 2.0, col = colours
-    )
-  }
-  if (log_x) {
-    gamma_ticks <- unique(c(0, 1, 10^(1:floor(log10(x_max)))))
-    gamma_ticks <- gamma_ticks[gamma_ticks <= x_max]
-    axis(
-      1, at = log10(1 + gamma_ticks),
-      labels = format(gamma_ticks, scientific = FALSE, trim = TRUE)
-    )
-  } else {
-    gamma_ticks <- pretty(c(0, x_max), n = 5)
-    gamma_ticks <- unique(c(0, gamma_ticks[gamma_ticks > 0 & gamma_ticks < x_max], x_max))
-    axis(1, at = gamma_ticks)
-  }
-  axis(2, las = 1)
-  box(bty = "l", lwd = 1.1)
-  abline(h = beta_cp, col = colours, lty = "dotted", lwd = 1.6)
-  if (!is.null(beta_true)) {
-    abline(h = beta_true, col = colours, lty = "longdash", lwd = 1.6)
-  }
-  abline(v = x_values[best], lty = "dotdash", lwd = 1.4, col = "grey20")
-  gamma_cv_label_on_right <- x_values[best] <= 0.75 * x_max_plot
-  gamma_cv_label_x <- x_values[best] +
-    if (gamma_cv_label_on_right) 0.03 * x_max_plot else -0.03 * x_max_plot
-  text(
-    gamma_cv_label_x,
-    limits[2],
-    labels = bquote(gamma[CV] == .(round(gamma_grid[best], 2))),
-    adj = c(if (gamma_cv_label_on_right) 0 else 1, 1), cex = 1.15
-  )
-
-  path_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
-    index <- if (is.null(coefficient_names)) i else as.name(coefficient_names[i])
-    bquote(hat(beta)[.(index)](gamma))
-  })
-  cp_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
-    index <- if (is.null(coefficient_names)) i else as.name(coefficient_names[i])
-    if (reference_label %in% c("RL", "CP", "AR")) {
-      suffix <- as.name(reference_label)
-      bquote(hat(beta)[.(index) * "," * .(suffix)])
+    if (log_x) {
+      gamma_ticks <- unique(c(0, 1, 10^(1:floor(log10(x_max)))))
+      gamma_ticks <- gamma_ticks[gamma_ticks <= x_max]
+      axis(
+        1, at = log10(1 + gamma_ticks),
+        labels = format(gamma_ticks, scientific = FALSE, trim = TRUE)
+      )
     } else {
-      bquote(hat(beta)[.(index)]^"*")
+      gamma_ticks <- pretty(c(0, x_max), n = 5)
+      gamma_ticks <- unique(c(0, gamma_ticks[gamma_ticks > 0 & gamma_ticks < x_max], x_max))
+      axis(1, at = gamma_ticks)
     }
-  })
-  legend_labels <- as.expression(c(path_labels, cp_labels))
-  legend_colours <- c(colours, colours)
-  legend_types <- c(rep("solid", nrow(beta_gamma)), rep("dotted", nrow(beta_gamma)))
+    axis(2, las = 1)
+    box(bty = "l", lwd = 1.1)
+    abline(h = beta_cp, col = colours, lty = "dotted", lwd = 1.6)
+    if (!is.null(beta_true)) {
+      abline(h = beta_true, col = colours, lty = "longdash", lwd = 1.6)
+    }
+    abline(v = x_values[best], lty = "dotdash", lwd = 1.4, col = "grey20")
+    gamma_cv_label_on_right <- x_values[best] <= 0.75 * x_max_plot
+    gamma_cv_label_x <- x_values[best] +
+      if (gamma_cv_label_on_right) 0.03 * x_max_plot else -0.03 * x_max_plot
+    text(
+      gamma_cv_label_x,
+      limits[2],
+      labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(gamma_grid[best], 2))),
+      adj = c(if (gamma_cv_label_on_right) 0 else 1, 1), cex = 1.15
+    )
 
-  if (!is.null(beta_true)) {
-    true_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
+    path_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
       index <- if (is.null(coefficient_names)) i else as.name(coefficient_names[i])
-      if (truth_label == "CP") {
-        bquote(beta[.(index) * ",CP"])
+      if (function_notation) return(bquote(hat(beta)[.(index)](gamma)))
+      bquote(hat(beta)[gamma * "," * .(index)])
+    })
+    cp_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
+      index <- if (is.null(coefficient_names)) i else as.name(coefficient_names[i])
+      if (function_notation && reference_label == "star") return(bquote(hat(beta)[.(index)]^"*"))
+      if (reference_label == "CP") {
+        bquote(hat(beta)[scriptscriptstyle(plain("CP")) * "," * .(index)])
+      } else if (reference_label == "AR") {
+        bquote(hat(beta)[infinity * "," * .(index)]^scriptscriptstyle(plain("AR")))
+      } else if (interactive_plot && names(grDevices::dev.cur()) %in% c("pdf", "postscript")) {
+        bquote(hat(beta)[.(index)]^symbol("*"))
       } else {
-        bquote(beta[.(index) * ",true"])
+        bquote(hat(beta)[.(index)]^"\u22C6")
       }
     })
-    legend_labels <- as.expression(c(path_labels, cp_labels, true_labels))
-    legend_colours <- c(colours, colours, colours)
-    legend_types <- c(
-      rep("solid", nrow(beta_gamma)), rep("dotted", nrow(beta_gamma)),
-      rep("longdash", nrow(beta_gamma))
+    legend_labels <- as.expression(c(path_labels, cp_labels))
+    legend_colours <- c(colours, colours)
+    legend_types <- c(rep("solid", nrow(beta_gamma)), rep("dotted", nrow(beta_gamma)))
+
+    if (!is.null(beta_true)) {
+      true_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
+        index <- if (is.null(coefficient_names)) i else as.name(coefficient_names[i])
+        if (function_notation && truth_label == "CP") return(bquote(beta[.(index) * ",CP"]))
+        if (truth_label == "CP") {
+          bquote(beta[scriptscriptstyle(plain("CP")) * "," * .(index)])
+        } else {
+          bquote(beta[.(index) * ",true"])
+        }
+      })
+      legend_labels <- as.expression(c(path_labels, cp_labels, true_labels))
+      legend_colours <- c(colours, colours, colours)
+      legend_types <- c(
+        rep("solid", nrow(beta_gamma)), rep("dotted", nrow(beta_gamma)),
+        rep("longdash", nrow(beta_gamma))
+      )
+    }
+    legend_arguments <- list(
+      legend = legend_labels, col = legend_colours,
+      lty = legend_types,
+      lwd = c(rep(2.0, nrow(beta_gamma)), rep(1.6, length(legend_types) - nrow(beta_gamma))),
+      bty = "n", cex = legend_cex
     )
-  }
-  legend_arguments <- list(
-    legend = legend_labels, col = legend_colours,
-    lty = legend_types,
-    lwd = c(rep(2.0, nrow(beta_gamma)), rep(1.6, length(legend_types) - nrow(beta_gamma))),
-    bty = "n", cex = legend_cex
-  )
-  if (interactive_plot) {
-    legend_arguments$x <- "bottom"
-    legend_arguments$inset <- 0.01
-    legend_arguments$xpd <- FALSE
-  } else {
+    if (interactive_plot) {
+      graphics::par(family = screen_math_family())
+      do.call(screen_legend, c(legend_arguments, list(ncol = screen_columns)))
+      return(invisible(NULL))
+    }
     plot_limits <- par("usr")
     if (legend_align == "left") {
       legend_arguments$x <- plot_limits[1] - 0.13 * diff(plot_limits[1:2])
@@ -440,14 +492,13 @@ plot_beta_path <- function(
       legend_y_offset * diff(plot_limits[3:4])
     legend_arguments$yjust <- 1
     legend_arguments$xpd <- NA
-  }
-  if (is.null(legend_ncol)) {
-    legend_arguments$horiz <- TRUE
-  } else {
-    legend_arguments$ncol <- legend_ncol
-  }
-  do.call(legend, legend_arguments)
-  invisible(file)
+    if (is.null(legend_ncol)) {
+      legend_arguments$horiz <- TRUE
+    } else {
+      legend_arguments$ncol <- legend_ncol
+    }
+    do.call(legend, legend_arguments)
+  })
 }
 
 plot_correlation_matrix <- function(
@@ -473,7 +524,7 @@ plot_correlation_matrix <- function(
   old_par <- graphics::par(
     mar = c(1.2, 1.2, 1.2, 1.2), family = "serif", xpd = NA
   )
-  on.exit(graphics::par(old_par), add = TRUE)
+  if (is.null(file)) on.exit(graphics::par(old_par), add = TRUE)
   graphics::plot.new()
   graphics::plot.window(
     xlim = c(-3.2, p + 0.8), ylim = c(-3.2, p + 1.8), asp = 1
@@ -574,7 +625,7 @@ plot_direct_cause_graph <- function(
     family = "serif", mar = c(1.5, 1.5, 1.5, 1.5),
     lend = "round", xpd = NA
   )
-  on.exit(graphics::par(old_par), add = TRUE)
+  if (is.null(file)) on.exit(graphics::par(old_par), add = TRUE)
 
   plot.new()
   plot.window(xlim = c(0, 1), ylim = c(0, 1), asp = 1)
@@ -620,4 +671,161 @@ plot_direct_cause_graph <- function(
     standardized_effect = standardized_effect,
     edge_width = edge_width
   ))
+}
+
+# Signed-log histogram for the RNA experiment (Figure 8).
+write_mse_difference_histogram <- function(result, file) {
+  current_data <- result$data
+  mse_difference <- current_data$OLS - current_data$CV
+  complete <- is.finite(mse_difference) & !is.na(current_data$in_Cgamma)
+  current_data <- current_data[complete, , drop = FALSE]
+  mse_difference <- mse_difference[complete]
+
+  x_label <- expression(
+    MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[gamma[scriptscriptstyle(plain("CV"))]])
+  )
+  # A scale of 0.001 MSE units resolves differences near zero in the n = 100 sample.
+  transform_difference <- function(x) sign(x) * log1p(abs(x) / 0.001) / log(10)
+  plotted_difference <- transform_difference(mse_difference)
+  group <- ifelse(current_data$in_Cgamma, "Cgamma", "outside")
+  histogram_colours <- c(outside = "#009E73", Cgamma = "#0072B2")
+  class_order <- names(histogram_colours)
+  legend_order <- rev(class_order)
+  legend_labels <- expression(C[gamma], "Outside " * C[gamma])
+
+  # Make zero a bin edge so improvements and losses occupy separate bins.
+  limits <- range(0, plotted_difference)
+  left_bins <- max(1L, min(79L, round(80 * abs(limits[1]) / max(diff(limits), 1e-12))))
+  bin_width <- max(-limits[1] / left_bins, limits[2] / (80L - left_bins), 1e-12)
+  common_breaks <- seq.int(-left_bins, 80L - left_bins) * bin_width
+  raw_ticks <- c(-0.01, -0.001, 0, 0.001, 0.01, 0.1)
+  x_ticks <- transform_difference(raw_ticks)
+  tick_labels <- formatC(raw_ticks, format = "fg", digits = 3)
+  class_counts <- vapply(class_order, function(current_class) {
+    graphics::hist(
+      plotted_difference[group == current_class],
+      breaks = common_breaks, plot = FALSE
+    )$counts
+  }, numeric(80L))
+  total_counts <- rowSums(class_counts)
+
+  draw_paper_plot(file, 6.3, 5.2, draw = function(screen) {
+    graphics::par(
+      family = "serif", mar = c(5.0, 5.0, 1.2, 0.8), bty = "l",
+      cex.axis = 1.15, cex.lab = 1.20
+    )
+
+    graphics::plot(
+      NA, NA, type = "n",
+      xlim = range(common_breaks), ylim = c(0, max(total_counts) * 1.08),
+      xlab = x_label,
+      ylab = "Frequency", main = "", bty = "l", xaxt = "n",
+      yaxs = "i"
+    )
+    cumulative_counts <- rep(0, length(total_counts))
+    for (current_class in class_order) {
+      current_counts <- class_counts[, current_class]
+      graphics::rect(
+        xleft = common_breaks[-length(common_breaks)],
+        ybottom = cumulative_counts,
+        xright = common_breaks[-1L],
+        ytop = cumulative_counts + current_counts,
+        col = histogram_colours[[current_class]],
+        border = "grey25", lwd = 0.25
+      )
+      cumulative_counts <- cumulative_counts + current_counts
+    }
+    graphics::abline(v = 0, lty = 2, lwd = 2.2, col = "black")
+    graphics::axis(1, at = x_ticks, labels = trimws(tick_labels),
+                   gap.axis = 0)
+    graphics::box(bty = "l")
+    graphics::legend(
+      "topright",
+      legend = legend_labels,
+      fill = histogram_colours[legend_order],
+      border = histogram_colours[legend_order],
+      bty = "n"
+    )
+  })
+}
+
+format_chamber_group_test_p_value <- function(value) {
+  if (is.finite(value)) {
+    format.pval(value, digits = 3, eps = 1e-4)
+  } else {
+    "NA"
+  }
+}
+
+write_chamber_hotelling_t_squared_tests_pdf <- function(
+    table, file, gamma, model_description) {
+  significance_level <- attr(table, "significance_level")
+  residual_degrees_of_freedom <- attr(table, "residual_degrees_of_freedom")
+  if (is.null(significance_level) || is.null(residual_degrees_of_freedom)) {
+    stop("The grouped-test table is missing its test metadata.")
+  }
+  if (length(model_description) != 1L || !nzchar(model_description)) {
+    stop("model_description must be a non-empty string.")
+  }
+
+  draw_paper_plot(file, 14, max(8, 0.42 * nrow(table) + 3.2), draw = function(screen) {
+    graphics::par(mar = c(0.8, 0.5, 3.1, 0.5), family = "serif")
+    graphics::plot.new()
+    row_count <- nrow(table)
+    graphics::plot.window(xlim = c(0, 1), ylim = c(0, row_count + 2.5))
+    column_x <- c(0.02, 0.15, 0.28, 0.40, 0.53, 0.66, 0.79, 0.97)
+    alignment <- c(0, rep(1, length(column_x) - 1L))
+    headers <- c(
+      "Covariate", "Terms", "OLS T2", "OLS p", "OLS H0",
+      "CV T2", "CV p", "CV H0"
+    )
+    header_y <- row_count + 1.4
+    for (column_index in seq_along(column_x)) {
+      graphics::text(
+        column_x[column_index], header_y, headers[column_index],
+        adj = c(alignment[column_index], 0.5), font = 2, cex = 0.68
+      )
+    }
+    graphics::segments(0.015, header_y - 0.48, 0.985, header_y - 0.48)
+
+    for (row_index in seq_len(row_count)) {
+      current <- table[row_index, ]
+      row_y <- row_count - row_index + 0.55
+      row_colour <- if (current$is_direct_cause) "red3" else "black"
+      values <- c(
+        current$variable,
+        current$terms,
+        formatC(current$OLS_T2, format = "f", digits = 3),
+        format_chamber_group_test_p_value(current$OLS_p),
+        if (current$OLS_reject) "reject" else "do not reject",
+        formatC(current$CV_T2, format = "f", digits = 3),
+        format_chamber_group_test_p_value(current$CV_p),
+        if (current$CV_reject) "reject" else "do not reject"
+      )
+      for (column_index in seq_along(column_x)) {
+        graphics::text(
+          column_x[column_index], row_y, values[column_index],
+          adj = c(alignment[column_index], 0.5),
+          col = row_colour, cex = 0.63
+        )
+      }
+    }
+
+    graphics::mtext(
+      paste0(
+        "Hotelling T squared: OLS versus CV (", model_description,
+        ", gamma_CV = ", format(gamma, digits = 6), ")"
+      ),
+      side = 3, line = 1.45, font = 2, cex = 1.05
+    )
+    graphics::mtext(
+      paste0(
+        "T2 = beta[J]' V[J,J]^{-1} beta[J]; F approximation = T2 / rank(V[J,J]); ",
+        "df2 = ", residual_degrees_of_freedom,
+        "; decisions use alpha = ", format(significance_level, digits = 3),
+        "; direct causes in red"
+      ),
+      side = 3, line = 0.15, cex = 0.68
+    )
+  })
 }
