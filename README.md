@@ -1,7 +1,9 @@
 # Generalized Causal Regularization
 
-Code and data for the computational experiments in *Generalized Causal Regularization*.
+Code and data for the computational experiments in
+*Generalized Causal Regularization*.
 
+<!--
 ## Reproduce the results
 
 The scripts use standard R packages and were tested with R 4.6.1. The input
@@ -72,3 +74,4 @@ shows the difference in test MSE (OLS minus CR) for 417 test environments
 using 100 cells per training group. The horizontal axis uses a signed log
 transformation. Values to the right of zero indicate lower MSE for CR.
 With γ = 0.28, CR has lower MSE in 322 of the 417 environments.
+-->
