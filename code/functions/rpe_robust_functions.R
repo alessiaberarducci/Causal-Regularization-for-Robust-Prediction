@@ -255,6 +255,9 @@ compare_rpe_subsamples <- function(
 
     training_xy_1 <- cbind(centered_training$Xe, centered_training$ye)
     training_xy_2 <- cbind(centered_training$Xo, centered_training$yo)
+    joint_genes <- c(predictor_genes, target_gene)
+    colnames(training_xy_1) <- joint_genes
+    colnames(training_xy_2) <- joint_genes
     M_1 <- crossprod(training_xy_1) / nrow(training_xy_1)
     M_2 <- crossprod(training_xy_2) / nrow(training_xy_2)
     M_plus <- M_1 + M_2
@@ -266,6 +269,7 @@ compare_rpe_subsamples <- function(
       cbind(G_delta_plus, G_beta_rl),
       c(G_beta_rl, drop(crossprod(beta_rl, G_beta_rl)))
     )
+    dimnames(M_delta_plus) <- dimnames(M_plus)
     M_gamma <- M_0 + 0.5 * gamma_cv * M_delta_plus
 
     eigenvalues_Mplus <- sort(eigen(M_plus, symmetric = TRUE, only.values = TRUE)$values)
@@ -284,6 +288,7 @@ compare_rpe_subsamples <- function(
       y <- as.numeric(current[[target_gene]]) - centering$y_center
       complete <- complete.cases(X, y)
       XY <- cbind(X[complete, , drop = FALSE], y[complete])
+      colnames(XY) <- joint_genes
       crossprod(XY) / nrow(XY)
     }
     test_moments <- setNames(
@@ -329,6 +334,9 @@ compare_rpe_subsamples <- function(
       experiment_seed = experiment_seed,
       full_sample = full_sample,
       gamma_cv = gamma_cv,
+      M_1 = M_1, M_2 = M_2, M_plus = M_plus, M_0 = M_0,
+      M_delta_plus = M_delta_plus, M_gamma = M_gamma,
+      M_e = test_moments,
       eigenvalues_Mplus = eigenvalues_Mplus,
       eigenvalues_Mgamma = eigenvalues_Mgamma,
       worst_risk = worst_risk,

@@ -1,4 +1,4 @@
-# Section 3.3 (Example 4), Figure 7. Causal regularization and anchor regression.
+# Section 3.4 (Example 4), Figure 6. Causal regularization and anchor regression.
 
 # Data in the two environments ----
 n <- 1000L  # Observations per environment
@@ -82,7 +82,7 @@ ar_limit <- fit_anchor_infinity(X, y, anchor, intercept = FALSE)
 # Plot the coefficient paths and their limits ----
 output_directory <- file.path(project_dir, "output", "simulations")
 dir.create(output_directory, recursive = TRUE, showWarnings = FALSE)
-draw_paper_plot(file.path(output_directory, "figure_07.pdf"), 7, 5, draw = function(screen) {
+draw_paper_plot(file.path(output_directory, "figure_06.pdf"), 7, 5, draw = function(screen) {
   par(family = if (screen) "" else "serif", mar = c(8.0, 5.2, 1.2, 2.6), mgp = c(2.7, 0.8, 0),
       cex.axis = 1.1, cex.lab = 1.1, lend = "round")
   matplot(gamma_grid, t(cr), type = "l", lty = 1, lwd = 2,
@@ -115,5 +115,5 @@ coefficient_limits <- cbind(
   "Anchor regression" = ar_limit$coefficients
 )
 rownames(coefficient_limits) <- colnames(X)
-cat("Example 4 (Section 3.3), Figure 7. Coefficient limits as gamma tends to infinity:\n")
+cat("Example 4 (Section 3.4), Figure 6. Coefficient limits as gamma tends to infinity:\n")
 print(coefficient_limits)

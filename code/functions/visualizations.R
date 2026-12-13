@@ -147,13 +147,50 @@ screen_legend <- function(legend, ..., ncol = 1L, cex = 1) {
                    xjust = 0.5, yjust = 1, xpd = NA)
 }
 
+# Both panels use the same gamma coordinates. Zero remains a CV candidate
+# but has no finite coordinate on a logarithmic axis.
+gamma_axis <- function(grid, x_max, log_x) {
+  upper <- min(x_max, max(grid))
+  keep <- grid <= upper
+  if (!log_x) return(list(x = grid, keep = keep, limits = c(0, upper)))
+
+  keep <- keep & grid > 0
+  if (!any(keep)) stop("A log axis needs a positive gamma in the plotted range.")
+  x <- rep(NA_real_, length(grid))
+  x[keep] <- log10(grid[keep])
+  limits <- c(min(x[keep]), log10(upper))
+  list(x = x, keep = keep, limits = limits)
+}
+
+log_gamma_ticks <- function(limits, ticks = NULL) {
+  if (is.null(ticks)) {
+    powers <- seq(floor(limits[1]), ceiling(limits[2]))
+    ticks <- as.vector(outer(c(1, 2, 5), 10^powers))
+  }
+  ticks <- ticks[ticks > 0]
+  at <- log10(ticks)
+  keep <- at >= limits[1] & at <= limits[2]
+  axis(1, at = at[keep], labels = as.character(ticks[keep]), gap.axis = 0.4)
+}
+
+mark_selected_gamma <- function(x, value, limits, height, padding = 0.03 * diff(limits)) {
+  if (!is.finite(x) || x < limits[1] || x > limits[2]) return(invisible(NULL))
+  abline(v = x, lty = "dotdash", lwd = 1.4, col = "grey20")
+  right <- x <= limits[1] + 0.75 * diff(limits)
+  text(
+    x + (if (right) padding else -padding), height,
+    labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(value, 2))),
+    adj = c(if (right) 0 else 1, 1), cex = 1.15
+  )
+}
+
 plot_cv_risk <- function(
     cv_result, gamma_grid, file = NULL, x_max = 50, rdelta = NULL,
     ci_lower = NULL, ci_upper = NULL,
     rdelta_lower = NULL, rdelta_upper = NULL,
     fold_colour = "grey35", average_colour = "black",
     fold_lty = "dotted", show_folds = TRUE, x_ticks = NULL,
-    pdf_family = "STIXGeneral") {
+    pdf_family = "STIXGeneral", log_x = FALSE) {
   foldwise <- as.matrix(cv_result$foldwise_rdelta)
   if (ncol(foldwise) != length(gamma_grid)) {
     if (nrow(foldwise) == length(gamma_grid)) {
@@ -186,7 +223,9 @@ plot_cv_risk <- function(
   }
   best <- which.min(abs(gamma - as.numeric(cv_result$best_gamma)))
   x_max <- min(x_max, max(gamma))
-  keep <- gamma <= x_max
+  coords <- gamma_axis(gamma, x_max, log_x)
+  keep <- coords$keep
+  x <- coords$x[keep]
   plotted_risks <- c(
     if (show_folds) foldwise[, keep], average[keep], rdelta[keep],
     ci_lower[keep], ci_upper[keep],
@@ -196,6 +235,16 @@ plot_cv_risk <- function(
   y_padding <- max(0.02, 0.08 * diff(risk_range))
   y_min <- if (!show_folds || risk_range[1] < 0) risk_range[1] - y_padding else 0
   y_max <- risk_range[2] + y_padding
+  if (log_x && risk_range[2] > 0) {
+    y_max <- max(pretty(c(0, 1.08 * risk_range[2]), n = 6))
+  }
+  risk_label <- if (!show_folds && is.null(rdelta)) {
+    expression(widehat(R)[Delta]^"+")
+  } else if (is.null(rdelta)) {
+    expression(plain("\u211D")[Delta]^"+")
+  } else {
+    expression(plain("\u211D")[Delta]^"+"~"and"~widehat(R)[Delta])
+  }
 
   draw_paper_plot(file, 7, 5, family = pdf_family, draw = function(interactive_plot) {
     graphics::par(
@@ -203,7 +252,7 @@ plot_cv_risk <- function(
       mar = if (interactive_plot) {
         c(6.0, 4.8, 1.4, 1.8)
       } else {
-        c(8.2, 5.2, 1.2, 1.2)
+        c(if (log_x) 8.8 else 8.2, 5.2, 1.2, 1.2)
       },
       mgp = c(2.7, 0.8, 0),
       cex.axis = 1.15,
@@ -211,68 +260,72 @@ plot_cv_risk <- function(
     )
 
     plot(
-      gamma[keep], average[keep], type = "n",
-      xlim = c(0, x_max), ylim = c(y_min, y_max),
+      x, average[keep], type = "n",
+      xlim = coords$limits, ylim = c(y_min, y_max),
       xlab = expression(gamma),
-      ylab = if (!show_folds && is.null(rdelta)) {
-        expression(widehat(R)[Delta]^"+")
-      } else if (is.null(rdelta)) {
-        expression(plain("\u211D")[Delta]^"+")
-      } else {
-        expression(plain("\u211D")[Delta]^"+"~"and"~widehat(R)[Delta])
-      },
+      ylab = if (log_x) "" else risk_label,
       # The double-struck R in the risk label needs a mathematical font on Quartz.
       family = if (interactive_plot && (show_folds || !is.null(rdelta))) {
         screen_math_family()
       } else par("family"),
       axes = FALSE, xaxs = "i", yaxs = "i"
     )
-    if (is.null(x_ticks)) x_ticks <- pretty(c(0, x_max), n = 6)
-    if (interactive_plot) {
-      axis(1, at = x_ticks[x_ticks >= 0 & x_ticks <= x_max])
+    if (log_x) {
+      title(ylab = risk_label, line = 3.6)
+      log_gamma_ticks(coords$limits, x_ticks)
     } else {
-      axis(1, at = x_ticks, labels = FALSE)
-      mtext(x_ticks, side = 1, at = x_ticks, line = 0.6, cex = 1.15)
+      if (is.null(x_ticks)) x_ticks <- pretty(c(0, x_max), n = 6)
+      if (interactive_plot) {
+        axis(1, at = x_ticks[x_ticks >= 0 & x_ticks <= x_max])
+      } else {
+        axis(1, at = x_ticks, labels = FALSE)
+        mtext(x_ticks, side = 1, at = x_ticks, line = 0.6, cex = 1.15)
+      }
     }
     axis(2, las = 1)
     box(bty = "l", lwd = 1.1)
     if (!is.null(ci_lower) && !is.null(ci_upper)) {
       polygon(
-        c(gamma[keep], rev(gamma[keep])),
+        c(x, rev(x)),
         c(ci_lower[keep], rev(ci_upper[keep])),
         border = NA, col = grDevices::adjustcolor("grey45", alpha.f = 0.18)
       )
     }
     if (!is.null(rdelta_lower) && !is.null(rdelta_upper)) {
       polygon(
-        c(gamma[keep], rev(gamma[keep])),
+        c(x, rev(x)),
         c(rdelta_lower[keep], rev(rdelta_upper[keep])),
         border = NA, col = grDevices::adjustcolor("#D6523C", alpha.f = 0.14)
       )
     }
     if (show_folds) {
       for (i in seq_len(nrow(foldwise))) {
-        lines(gamma[keep], foldwise[i, keep], lty = fold_lty, lwd = 1.25, col = fold_colour)
+        lines(x, foldwise[i, keep], lty = fold_lty, lwd = 1.25, col = fold_colour)
       }
     }
     lines(
-      gamma[keep], average[keep],
+      x, average[keep],
       lty = "solid", lwd = 2.2, col = average_colour
     )
     if (!is.null(rdelta)) {
       abline(h = 0, lty = "dashed", lwd = 1.1, col = "grey45")
       lines(
-        gamma[keep], rdelta[keep],
+        x, rdelta[keep],
         lty = "longdash", lwd = 2.0, col = "#D6523C"
       )
     }
-    abline(v = gamma[best], lty = "dotdash", lwd = 1.4, col = "grey20")
-    text(
-      min(gamma[best] + 1, x_max - 8), y_max,
-      labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(gamma[best], 2))),
-      adj = c(0, 1), cex = 1.15
-    )
-    legend_labels <- expression("Average", "Fold-specific")
+    if (log_x) {
+      mark_selected_gamma(coords$x[best], gamma[best], coords$limits, 0.965 * y_max)
+    } else {
+      abline(v = gamma[best], lty = "dotdash", lwd = 1.4, col = "grey20")
+      text(
+        min(gamma[best] + 1, x_max - 8), y_max,
+        labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(gamma[best], 2))),
+        adj = c(0, 1), cex = 1.15
+      )
+    }
+    legend_labels <- if (log_x) c("Average", "Fold-specific") else
+      expression("Average", "Fold-specific")
     legend_types <- c("solid", fold_lty)
     legend_widths <- c(2.2, 1.25)
     legend_colours <- c(average_colour, fold_colour)
@@ -296,9 +349,10 @@ plot_cv_risk <- function(
       )
     } else {
       plot_limits <- par("usr")
+      offset <- if (log_x) 0.31 else 0.24
       legend(
         x = mean(plot_limits[1:2]),
-        y = plot_limits[3] - 0.24 * diff(plot_limits[3:4]),
+        y = plot_limits[3] - offset * diff(plot_limits[3:4]),
         xjust = 0.5, yjust = 1, xpd = NA, horiz = TRUE,
         legend = legend_labels,
         lty = legend_types, lwd = legend_widths,
@@ -324,10 +378,10 @@ plot_beta_path <- function(
   if (nrow(beta_gamma) > 2) {
     colours <- grDevices::hcl.colors(nrow(beta_gamma), "Dark 3")
   }
-  keep <- gamma_grid <= min(x_max, max(gamma_grid))
   x_max <- min(x_max, max(gamma_grid))
-  x_values <- if (log_x) log10(1 + gamma_grid) else gamma_grid
-  x_max_plot <- if (log_x) log10(1 + x_max) else x_max
+  coords <- gamma_axis(gamma_grid, x_max, log_x)
+  keep <- coords$keep
+  x_values <- coords$x
   best <- which.min(abs(gamma_grid - best_gamma))
   if (xor(is.null(beta_lower), is.null(beta_upper))) {
     stop("Both beta_lower and beta_upper must be supplied.")
@@ -383,8 +437,8 @@ plot_beta_path <- function(
     matplot(
       x_values[keep], t(beta_gamma[, keep, drop = FALSE]),
       type = "l", lty = "solid", lwd = 2.0, col = colours,
-      xlim = c(0, x_max_plot), ylim = limits,
-      xlab = if (log_x) expression(gamma~"(log scale)") else expression(gamma),
+      xlim = coords$limits, ylim = limits,
+      xlab = expression(gamma),
       ylab = if (function_notation) expression(beta(gamma)) else expression(beta[gamma]),
       axes = FALSE, xaxs = "i"
     )
@@ -402,12 +456,7 @@ plot_beta_path <- function(
       )
     }
     if (log_x) {
-      gamma_ticks <- unique(c(0, 1, 10^(1:floor(log10(x_max)))))
-      gamma_ticks <- gamma_ticks[gamma_ticks <= x_max]
-      axis(
-        1, at = log10(1 + gamma_ticks),
-        labels = format(gamma_ticks, scientific = FALSE, trim = TRUE)
-      )
+      log_gamma_ticks(coords$limits)
     } else {
       gamma_ticks <- pretty(c(0, x_max), n = 5)
       gamma_ticks <- unique(c(0, gamma_ticks[gamma_ticks > 0 & gamma_ticks < x_max], x_max))
@@ -419,15 +468,9 @@ plot_beta_path <- function(
     if (!is.null(beta_true)) {
       abline(h = beta_true, col = colours, lty = "longdash", lwd = 1.6)
     }
-    abline(v = x_values[best], lty = "dotdash", lwd = 1.4, col = "grey20")
-    gamma_cv_label_on_right <- x_values[best] <= 0.75 * x_max_plot
-    gamma_cv_label_x <- x_values[best] +
-      if (gamma_cv_label_on_right) 0.03 * x_max_plot else -0.03 * x_max_plot
-    text(
-      gamma_cv_label_x,
-      limits[2],
-      labels = bquote(gamma[scriptscriptstyle(plain("CV"))] == .(round(gamma_grid[best], 2))),
-      adj = c(if (gamma_cv_label_on_right) 0 else 1, 1), cex = 1.15
+    mark_selected_gamma(
+      x_values[best], gamma_grid[best], coords$limits, limits[2],
+      padding = 0.03 * max(abs(coords$limits))
     )
 
     path_labels <- lapply(seq_len(nrow(beta_gamma)), function(i) {
@@ -673,25 +716,19 @@ plot_direct_cause_graph <- function(
   ))
 }
 
-# Signed-log histogram for the RNA experiment (Figure 8).
+# Signed-log histogram for the RNA experiment (Figure 7).
 write_mse_difference_histogram <- function(result, file) {
   current_data <- result$data
   mse_difference <- current_data$OLS - current_data$CV
-  complete <- is.finite(mse_difference) & !is.na(current_data$in_Cgamma)
-  current_data <- current_data[complete, , drop = FALSE]
-  mse_difference <- mse_difference[complete]
+  mse_difference <- mse_difference[is.finite(mse_difference)]
+  if (!length(mse_difference)) stop("No finite MSE differences to plot.")
 
   x_label <- expression(
-    MSE[e](hat(beta)[OLS]) - MSE[e](hat(beta)[gamma[scriptscriptstyle(plain("CV"))]])
+    MSE(hat(beta)[OLS]) - MSE(hat(beta)[gamma[scriptscriptstyle(plain("CV"))]])
   )
   # A scale of 0.001 MSE units resolves differences near zero in the n = 100 sample.
   transform_difference <- function(x) sign(x) * log1p(abs(x) / 0.001) / log(10)
   plotted_difference <- transform_difference(mse_difference)
-  group <- ifelse(current_data$in_Cgamma, "Cgamma", "outside")
-  histogram_colours <- c(outside = "#009E73", Cgamma = "#0072B2")
-  class_order <- names(histogram_colours)
-  legend_order <- rev(class_order)
-  legend_labels <- expression(C[gamma], "Outside " * C[gamma])
 
   # Make zero a bin edge so improvements and losses occupy separate bins.
   limits <- range(0, plotted_difference)
@@ -701,13 +738,9 @@ write_mse_difference_histogram <- function(result, file) {
   raw_ticks <- c(-0.01, -0.001, 0, 0.001, 0.01, 0.1)
   x_ticks <- transform_difference(raw_ticks)
   tick_labels <- formatC(raw_ticks, format = "fg", digits = 3)
-  class_counts <- vapply(class_order, function(current_class) {
-    graphics::hist(
-      plotted_difference[group == current_class],
-      breaks = common_breaks, plot = FALSE
-    )$counts
-  }, numeric(80L))
-  total_counts <- rowSums(class_counts)
+  total_counts <- graphics::hist(
+    plotted_difference, breaks = common_breaks, plot = FALSE
+  )$counts
 
   draw_paper_plot(file, 6.3, 5.2, draw = function(screen) {
     graphics::par(
@@ -722,30 +755,15 @@ write_mse_difference_histogram <- function(result, file) {
       ylab = "Frequency", main = "", bty = "l", xaxt = "n",
       yaxs = "i"
     )
-    cumulative_counts <- rep(0, length(total_counts))
-    for (current_class in class_order) {
-      current_counts <- class_counts[, current_class]
-      graphics::rect(
-        xleft = common_breaks[-length(common_breaks)],
-        ybottom = cumulative_counts,
-        xright = common_breaks[-1L],
-        ytop = cumulative_counts + current_counts,
-        col = histogram_colours[[current_class]],
-        border = "grey25", lwd = 0.25
-      )
-      cumulative_counts <- cumulative_counts + current_counts
-    }
+    graphics::rect(
+      xleft = common_breaks[-length(common_breaks)], ybottom = 0,
+      xright = common_breaks[-1L], ytop = total_counts,
+      col = "#ABB1B5", border = "#858A8C", lwd = 0.25
+    )
     graphics::abline(v = 0, lty = 2, lwd = 2.2, col = "black")
     graphics::axis(1, at = x_ticks, labels = trimws(tick_labels),
                    gap.axis = 0)
     graphics::box(bty = "l")
-    graphics::legend(
-      "topright",
-      legend = legend_labels,
-      fill = histogram_colours[legend_order],
-      border = histogram_colours[legend_order],
-      bty = "n"
-    )
   })
 }
 

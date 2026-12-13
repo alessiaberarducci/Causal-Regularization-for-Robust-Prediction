@@ -1,4 +1,4 @@
-# Source this file to print the RPE1 results and save Figure 8 in output/rna/.
+# Source this file to print the RPE1 results and save Figure 7 in output/rna/.
 paper_root <- local({
   # Rscript supplies --file. When source() is nested, use the innermost source file.
   file_arg <- grep("^--file=", commandArgs(), value = TRUE)
@@ -170,7 +170,7 @@ membership_overview <- data.frame(
   )
 )
 
-# Figure 8 and the n = 100 MSE comparison ----
+# Figure 7 and the n = 100 MSE comparison ----
 n100 <- experiment_results[["100"]]
 dir.create(rna_output_directory, recursive = TRUE, showWarnings = FALSE)
 write_mse_difference_histogram(
@@ -273,3 +273,21 @@ if (interactive() && Sys.getenv("RSTUDIO") == "1") {
   View(environment_eigenvalues)
   View(training_eigenvalues)
 }
+
+# Optional inspection of training and test moments ----
+
+# names(experiment_results)
+# fit <- experiment_results[["full"]]  # Use "100" for 100 cells per training group.
+# print(fit$M_plus)
+# print(fit$M_gamma)
+#
+# names(fit$M_e)  # List the test environments for this fit.
+# M_e <- fit$M_e[["ENSG00000241837"]]  # Choose a test environment.
+# print(M_e)
+# print(fit$M_gamma - M_e)
+#
+# Other training matrices used to construct M_gamma:
+# print(fit$M_1)
+# print(fit$M_2)
+# print(fit$M_0)
+# print(fit$M_delta_plus)

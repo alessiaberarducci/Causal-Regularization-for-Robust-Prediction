@@ -1,4 +1,4 @@
-# Section 3.2.1, Figure 4. Aligned intervention shifts.
+# Section 3.3.1, Figure 4. Aligned intervention shifts.
 
 # Data in the two environments ----
 n <- 1000L  # Observations per environment
@@ -55,8 +55,8 @@ data <- list(
 cli_file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
 entry_file <- dynGet("ofile", ifnotfound = cli_file)
 paths <- c(entry_file, gsub("~+~", " ", entry_file, fixed = TRUE), basename(entry_file),
-           "example_3_2_1.R", "code/simulations/example_3_2_1.R")
-example_file <- paths[basename(paths) == "example_3_2_1.R" & file.exists(paths)][1L]
+           "example_3_3_1.R", "code/simulations/example_3_3_1.R")
+example_file <- paths[basename(paths) == "example_3_3_1.R" & file.exists(paths)][1L]
 project_dir <- normalizePath(file.path(dirname(example_file), "../.."), mustWork = TRUE)
 functions_dir <- file.path(project_dir, "code", "functions")
 source(file.path(functions_dir, "datautil.R"), local = TRUE)
@@ -131,5 +131,5 @@ fit <- list(
   path = beta_path, gamma_grid = gamma_grid, beta_rl = beta_rl,
   gamma_cv = gamma_cv, intervals = bands, cv = cv, estimates = estimates
 )
-cat("Section 3.2.1   Figure 4   gamma_CV =", gamma_cv, "\n")
+cat("Section 3.3.1   Figure 4   gamma_CV =", gamma_cv, "\n")
 print(estimates, row.names = FALSE)

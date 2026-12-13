@@ -1,32 +1,14 @@
 # Generalized Causal Regularization
 
-Code and data for the computational experiments in
-*Generalized Causal Regularization*.
+Code and data for the computational experiments in *Generalized Causal Regularization*.
 
-<!--
-# Generalized Causal Regularization
+## Reproduce the results
 
-Code and data for reproducing the computational experiments in
-*Generalized Causal Regularization*.
+The scripts use standard R packages and were tested with R 4.6.1. The input
+data are included. See the [data sources](data/README.md) and
+[variable descriptions](data/data_dictionary.md).
 
-## Requirements
-
-R 4.6.1 and its standard packages. No additional R packages are required.
-All input data are included.
-
-## Reproduce the experiments
-
-Open a terminal in the repository folder and run:
-
-```sh
-Rscript --vanilla code/run_all.R
-```
-
-This command runs the simulations, RNA analysis, and Causal Chamber analysis,
-and saves figures and numerical results in `output/`. 
-Each analysis runs in a separate R session.
-
-To run one part:
+Run any of the following commands from the repository root.
 
 ```sh
 Rscript --vanilla code/run_all.R simulations
@@ -34,46 +16,41 @@ Rscript --vanilla code/run_all.R rna
 Rscript --vanilla code/run_all.R chamber
 ```
 
-Individual entry scripts can also be run with `Rscript --vanilla` from the
-repository folder. Execution logs are saved locally in `output/logs/`.
+To run all three analyses, use `Rscript --vanilla code/run_all.R`. The scripts
+print numerical results and save plots under `output/`.
 
-## Repository structure
+| Section | Result | R script |
+| --- | --- | --- |
+| 2.6.1 | Figure 2b–c · Hidden confounding | [example_2_6_1.R](code/simulations/example_2_6_1.R) |
+| 2.6.2 | Figure 3b–c · Different response mechanisms | [example_2_6_2.R](code/simulations/example_2_6_2.R) |
+| 3.3.1 | Figure 4b–c · Aligned additive shifts | [example_3_3_1.R](code/simulations/example_3_3_1.R) |
+| 3.3.2 | Figure 5b–c · Heteroskedastic structural causal model | [example_3_3_2.R](code/simulations/example_3_3_2.R) |
+| 3.4 | Figure 6b · Comparison with anchor regression | [example_4_anchor_regression.R](code/simulations/example_4_anchor_regression.R) |
+| 4.1 | Figure 7 · RPE1 single-cell perturbations | [run_gene_analysis.R](code/run_gene_analysis.R) |
+| 4.2 | Table 1 · Causal Chamber | [run_chamber.R](code/run_chamber.R) |
 
-- `code/`: experiment scripts and shared functions.
-- `data/`: input datasets, source information, and variable descriptions.
-- `output/`: generated figures and numerical results (created when the scripts run).
+## Figure 5 · Heteroskedastic structural causal model
 
-## Figures and table
+Run `Rscript --vanilla code/simulations/example_3_3_2.R` to reproduce the
+[coefficient paths](output/simulations/figure_05_b.pdf) and
+[cross-validation criterion](output/simulations/figure_05_c.pdf).
 
-Output paths below are relative to `output/`.
+Each environment has 1,000 observations. The distribution of X₁ is Beta(3, 1)
+in the first environment and Beta(4, 10) in the second. In both environments,
+Y given X₁ follows Beta(X₁, 1 − X₁). Given Y, X₂ follows a Beta distribution
+with mean Y². Its concentration is 1 in the first environment and 4 in
+the second.
 
-| Result | Entry script | Output |
-|---|---|---|
-| Figure 3 | `code/simulations/example_A.R` | `simulations/figure_03_a.pdf`, `simulations/figure_03_b.pdf` |
-| Figure 5 | `code/simulations/example_B.R` | `simulations/figure_05_a.pdf`, `simulations/figure_05_b.pdf` |
-| Figure 7 | `code/simulations/example_C.R` | `simulations/figure_07_a.pdf`, `simulations/figure_07_b.pdf` |
-| Figure 9 | `code/simulations/example_D.R` | `simulations/figure_09_a.pdf`, `simulations/figure_09_b.pdf` |
-| Figure 10 | `code/simulations/anchor_comparison.R` | `simulations/figure_10.pdf` |
-| Figure 11(a) | `code/RNA/paper_RNA.R` | `rna/rpe_subsample_OLS_CV_scatterplot_log_full_sample_alternative_n2.pdf` |
-| Figure 11(b) | `code/RNA/paper_RNA.R` | `rna/rpe_subsample_OLS_CV_scatterplot_log_n100_alternative_n2.pdf` |
-| Figure 12(a) | `code/RNA/paper_RNA.R` | `rna/rpe_OLS_minus_CR_MSE_histogram_full_sample_alternative_n2.pdf` |
-| Figure 12(b) | `code/RNA/paper_RNA.R` | `rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf` |
-| Table 1 | `code/chamber/paper_chamber.R` | `table_1.csv` |
-| Tests accompanying Table 1 | `code/chamber/paper_chamber.R` | `table_1_tests.csv` |
+Five-fold cross-validation selects γ = 161.4 by minimizing the average
+held-out convexified risk difference over the grid from 0 to 200 in steps
+of 0.1. The logarithmic axes show only positive values. The grid includes
+γ = 0 for pooled OLS. The shaded bands show pointwise 95% intervals from
+500 Monte Carlo repetitions.
 
-Figures 1, 2, 4, 6, 8, and 13 are conceptual diagrams rather than computed experiments.
-CSV files and RDS objects contain coefficient paths, cross-validation results,
-and intermediate fitted objects. Figure 10 uses the same observations and
-causal regularization path as Figure 9.
+## Figure 7 · RPE1 gene expression
 
-## Data sources
-
-RNA data are the processed RPE1 measurements used by Shen, Bühlmann, and Taeb in
-[Causality-oriented robustness: exploiting general noise interventions](https://arxiv.org/abs/2307.10299).
-Chamber data are the `lt_interventions_standard_v1` dataset from
-[Causal Chamber](https://github.com/juangamella/causal-chamber).
-
-See [data/README.md](data/README.md) for source versions, preprocessing,
-and download instructions, and
-[data/data_dictionary.md](data/data_dictionary.md) for variable descriptions.
--->
+The [histogram](output/rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf)
+shows the difference in test MSE (OLS minus CR) for 417 test environments
+using 100 cells per training group. The horizontal axis uses a signed log
+transformation. Values to the right of zero indicate lower MSE for CR.
+With γ = 0.28, CR has lower MSE in 322 of the 417 environments.

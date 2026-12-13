@@ -22,8 +22,8 @@ paper_root <- local({
 run_paper <- function(parts = c("simulations", "rna", "chamber")) {
   jobs <- list(
     simulations = file.path("code", "simulations", c(
-      "example_2_6_1.R", "example_2_6_2.R", "example_3_2_1.R",
-      "example_3_2_2.R", "example_3_2_3.R", "example_4_anchor_regression.R"
+      "example_2_6_1.R", "example_2_6_2.R", "example_3_3_1.R",
+      "example_3_3_2.R", "example_4_anchor_regression.R"
     )),
     rna = "code/run_gene_analysis.R",
     chamber = "code/run_chamber.R"
