@@ -19,27 +19,45 @@ Rscript --vanilla code/run_all.R chamber
 To run all three analyses, use `Rscript --vanilla code/run_all.R`. The scripts
 print numerical results and save plots under `output/`.
 
-| Section | Result | R script |
-| --- | --- | --- |
-| 2.6.1 | Figure 2b–c · Hidden confounding | [example_2_6_1.R](code/simulations/example_2_6_1.R) |
-| 2.6.2 | Figure 3b–c · Different response mechanisms | [example_2_6_2.R](code/simulations/example_2_6_2.R) |
-| 3.3.1 | Figure 4b–c · Aligned additive shifts | [example_3_3_1.R](code/simulations/example_3_3_1.R) |
-| 3.3.2 | Figure 5b–c · Heteroskedastic structural causal model | [example_3_3_2.R](code/simulations/example_3_3_2.R) |
-| 3.4 | Figure 6b · Comparison with anchor regression | [example_4_anchor_regression.R](code/simulations/example_4_anchor_regression.R) |
-| 4.1 | Figure 7 · RPE1 single-cell perturbations | [run_gene_analysis.R](code/run_gene_analysis.R) |
-| 4.2 | Table 1 · Causal Chamber | [run_chamber.R](code/run_chamber.R) |
+## From the manuscript to the code
+
+The paths below are relative to `output/`. For Figures 2–5, panel (b) shows
+the coefficient paths and panel (c) shows the cross-validation criterion.
+
+| Section | Figure or table | R script | Output |
+| --- | --- | --- | --- |
+| 2.6.1 | Figure 2b–c · Hidden confounding | [example_2_6_1.R](code/simulations/example_2_6_1.R) | `simulations/figure_02_b.pdf`, `simulations/figure_02_c.pdf` |
+| 2.6.2 | Figure 3b–c · Different response mechanisms | [example_2_6_2.R](code/simulations/example_2_6_2.R) | `simulations/figure_03_b.pdf`, `simulations/figure_03_c.pdf` |
+| 3.3.1 | Figure 4b–c · Aligned additive shifts | [example_3_3_1.R](code/simulations/example_3_3_1.R) | `simulations/figure_04_b.pdf`, `simulations/figure_04_c.pdf` |
+| 3.3.2 | Figure 5b–c · Heteroskedastic structural causal model | [example_3_3_2.R](code/simulations/example_3_3_2.R) | [`simulations/figure_05_b.pdf`](output/simulations/figure_05_b.pdf), [`simulations/figure_05_c.pdf`](output/simulations/figure_05_c.pdf) |
+| 3.4 | Figure 6b · Comparison with anchor regression | [example_4_anchor_regression.R](code/simulations/example_4_anchor_regression.R) | `simulations/figure_06.pdf` |
+| 4.1 | Figure 7 · RPE1 single-cell perturbations | [run_gene_analysis.R](code/run_gene_analysis.R) | [`rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf`](output/rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf) |
+| 4.2 | Table 1 · Causal Chamber | [run_chamber.R](code/run_chamber.R) | `table_1.csv` |
+
+Figures 1 and 8 and panel (a) of Figures 2–6 are diagrams in the manuscript.
+The simulation scripts implement the models in panel (a) of Figures 2–6.
 
 ## Figure 5 · Heteroskedastic structural causal model
 
-Run `Rscript --vanilla code/simulations/example_3_3_2.R` to reproduce the
-[coefficient paths](output/simulations/figure_05_b.pdf) and
-[cross-validation criterion](output/simulations/figure_05_c.pdf).
+Run `Rscript --vanilla code/simulations/example_3_3_2.R` to generate both
+panels and print the risks for Example 3. Each environment has 1,000
+observations. As in Figure 5a, X₁ follows Beta(a, b), Y given X₁ follows
+Beta(X₁, 1 − X₁), and X₂ given Y follows Beta(κY², κ(1 − Y²)).
 
-Each environment has 1,000 observations. The distribution of X₁ is Beta(3, 1)
-in the first environment and Beta(4, 10) in the second. In both environments,
-Y given X₁ follows Beta(X₁, 1 − X₁). Given Y, X₂ follows a Beta distribution
-with mean Y². Its concentration is 1 in the first environment and 4 in
-the second.
+| Environment | a | b | κ | Population risk at (1, 0) | Empirical risk at (1, 0) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| e₁ | 3 | 1 | 1 | 3/40 ≈ 0.0750 | 0.0764 |
+| e₂ | 4 | 10 | 4 | 2/21 ≈ 0.0952 | 0.0972 |
+
+At the causal coefficient (1, 0), the squared prediction error is (Y − X₁)².
+Its expectation depends only on a and b. The script checks the constraint
+in (11) and the population risk in (13). The signed population risk
+difference (e₁ minus e₂) is −17/840. Figure 5c shows the convexified
+cross-validation criterion.
+
+After sourcing the script in R, use `fit$risks_cp` for the table,
+`fit$risk_delta_cp` for the signed differences and `fit$empirical_risk_path`
+for the in-sample MSE of each fitted predictor in Figure 5b.
 
 Five-fold cross-validation selects γ = 161.4 by minimizing the average
 held-out convexified risk difference over the grid from 0 to 200 in steps
