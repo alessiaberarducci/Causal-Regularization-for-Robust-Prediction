@@ -1,23 +1,4 @@
 # Section 4.1, Figure 7. Plot the RPE1 test MSE differences.
-paper_root <- local({
-  # Rscript supplies --file. When source() is nested, use the innermost source file.
-  file_arg <- grep("^--file=", commandArgs(), value = TRUE)
-  script <- if (length(file_arg)) sub("^--file=", "", file_arg[1L]) else "code/run_gene_analysis.R"
-  # R may encode spaces in --file as ~+~.
-  if (!file.exists(script)) script <- gsub("~+~", " ", script, fixed = TRUE)
-  for (i in rev(seq_len(sys.nframe()))) {
-    caller <- sys.function(i)
-    if (identical(caller, base::source) || identical(caller, base::sys.source)) {
-      frame <- sys.frame(i)
-      path <- if (identical(caller, base::source)) frame$ofile else frame$file
-      if (is.character(path) && length(path) == 1L) {
-        script <- if (isTRUE(frame$chdir)) basename(path) else path
-        break
-      }
-    }
-  }
-  dirname(dirname(normalizePath(script, mustWork = TRUE)))
-})
 
 first_training <- "non-targeting"
 second_training <- c(
@@ -37,15 +18,15 @@ observed_genes <- c(
 target_gene <- "ENSG00000173812"
 predictor_genes <- setdiff(observed_genes, target_gene)
 
-source(file.path(paper_root, "code/functions/datautil.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/cd.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/ols.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/cross_valid_fun_n.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/rpe_robust_functions.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/visualizations.R"), local = TRUE)
+source("code/functions/datautil.R", local = TRUE)
+source("code/functions/cd.R", local = TRUE)
+source("code/functions/ols.R", local = TRUE)
+source("code/functions/cross_valid_fun_n.R", local = TRUE)
+source("code/functions/rpe_robust_functions.R", local = TRUE)
+source("code/functions/visualizations.R", local = TRUE)
 
-dat <- read.csv(file.path(paper_root, "data/dataset_rpe.csv"), check.names = FALSE)
-rna_output_directory <- file.path(paper_root, "output", "rna")
+dat <- read.csv("data/dataset_rpe.csv", check.names = FALSE)
+rna_output_directory <- "output/rna"
 dat <- filter_environments(dat, environment_column, minimum_cells = 100)
 available_environments <- unique(as.character(dat[[environment_column]]))
 

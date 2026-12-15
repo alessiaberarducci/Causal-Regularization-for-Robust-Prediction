@@ -1,33 +1,14 @@
 # Section 4.2, Figure 8(b). Save the Causal Chamber results to output/figure_08_b.csv.
-paper_root <- local({
-  # Rscript supplies --file. When source() is nested, use the innermost source file.
-  file_arg <- grep("^--file=", commandArgs(), value = TRUE)
-  script <- if (length(file_arg)) sub("^--file=", "", file_arg[1L]) else "code/run_chamber.R"
-  # R may encode spaces in --file as ~+~.
-  if (!file.exists(script)) script <- gsub("~+~", " ", script, fixed = TRUE)
-  for (i in rev(seq_len(sys.nframe()))) {
-    caller <- sys.function(i)
-    if (identical(caller, base::source) || identical(caller, base::sys.source)) {
-      frame <- sys.frame(i)
-      path <- if (identical(caller, base::source)) frame$ofile else frame$file
-      if (is.character(path) && length(path) == 1L) {
-        script <- if (isTRUE(frame$chdir)) basename(path) else path
-        break
-      }
-    }
-  }
-  dirname(dirname(normalizePath(script, mustWork = TRUE)))
-})
 
-source(file.path(paper_root, "code/functions/datautil.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/cross_valid_fun_n.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_preprocessing.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_estimation.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_cross_validation.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_hotelling_t_squared_tests.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_pair_tests.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_screening.R"), local = TRUE)
-source(file.path(paper_root, "code/functions/chamber_results.R"), local = TRUE)
+source("code/functions/datautil.R", local = TRUE)
+source("code/functions/cross_valid_fun_n.R", local = TRUE)
+source("code/functions/chamber_preprocessing.R", local = TRUE)
+source("code/functions/chamber_estimation.R", local = TRUE)
+source("code/functions/chamber_cross_validation.R", local = TRUE)
+source("code/functions/chamber_hotelling_t_squared_tests.R", local = TRUE)
+source("code/functions/chamber_pair_tests.R", local = TRUE)
+source("code/functions/chamber_screening.R", local = TRUE)
+source("code/functions/chamber_results.R", local = TRUE)
 
 # Paper specification: quadratic splines with one knot at zero and 5% Hotelling tests.
 fixed_knots <- 0
@@ -57,7 +38,7 @@ fit_basis_cross_validation <- if (use_exact_cv) {
 }
 
 environment_data <- read_chamber_environments(
-  file.path(paper_root, "data/lt_interventions_standard_v1"), required_columns,
+  "data/lt_interventions_standard_v1", required_columns,
   exclude_ir2_related_environments = TRUE
 )
 environment_files <- names(environment_data)
@@ -83,5 +64,5 @@ cat("\nAverage number of direct causes identified (gamma_CV > 0):\n")
 print(average_direct_causes)
 
 figure_8b_data <- write_chamber_figure_8b_data(
-  screening_results, classification_recap, file.path(paper_root, "output/figure_08_b.csv")
+  screening_results, classification_recap, "output/figure_08_b.csv"
 )

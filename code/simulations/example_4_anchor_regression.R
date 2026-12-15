@@ -47,21 +47,13 @@ data <- list(
 )
 
 # Load the estimation and plotting functions ----
-# Source and Rscript can start in a different working directory.
-cli_file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
-entry_file <- dynGet("ofile", ifnotfound = cli_file)
-paths <- c(entry_file, gsub("~+~", " ", entry_file, fixed = TRUE), basename(entry_file),
-           "example_4_anchor_regression.R", "code/simulations/example_4_anchor_regression.R")
-example_file <- paths[basename(paths) == "example_4_anchor_regression.R" & file.exists(paths)][1L]
-project_dir <- normalizePath(file.path(dirname(example_file), "../.."), mustWork = TRUE)
-functions_dir <- file.path(project_dir, "code", "functions")
-source(file.path(functions_dir, "datautil.R"), local = TRUE)
-source(file.path(functions_dir, "cd.R"), local = TRUE)
-source(file.path(functions_dir, "cross_valid_fun_n.R"), local = TRUE)
-source(file.path(functions_dir, "confidence_intervals.R"), local = TRUE)
-source(file.path(functions_dir, "anchor_infinity.R"), local = TRUE)
-source(file.path(functions_dir, "anchor_regression.R"), local = TRUE)
-source(file.path(functions_dir, "visualizations.R"), local = TRUE)
+source("code/functions/datautil.R", local = TRUE)
+source("code/functions/cd.R", local = TRUE)
+source("code/functions/cross_valid_fun_n.R", local = TRUE)
+source("code/functions/confidence_intervals.R", local = TRUE)
+source("code/functions/anchor_infinity.R", local = TRUE)
+source("code/functions/anchor_regression.R", local = TRUE)
+source("code/functions/visualizations.R", local = TRUE)
 
 # Pool the two samples and center the binary environment indicator ----
 X <- rbind(data$Xe, data$Xo)
@@ -80,7 +72,7 @@ ar <- vapply(gamma_grid, function(gamma) {
 ar_limit <- fit_anchor_infinity(X, y, anchor, intercept = FALSE)
 
 # Figure 6b. Plot the coefficient paths and their limits ----
-output_directory <- file.path(project_dir, "output", "simulations")
+output_directory <- "output/simulations"
 dir.create(output_directory, recursive = TRUE, showWarnings = FALSE)
 draw_paper_plot(file.path(output_directory, "figure_06.pdf"), 7, 5, draw = function(screen) {
   par(family = if (screen) "" else "serif", mar = c(8.0, 5.2, 1.2, 2.6), mgp = c(2.7, 0.8, 0),

@@ -30,20 +30,12 @@ data <- list(
 )
 
 # Load the estimation and plotting functions ----
-# Source and Rscript can start in a different working directory.
-cli_file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
-entry_file <- dynGet("ofile", ifnotfound = cli_file)
-paths <- c(entry_file, gsub("~+~", " ", entry_file, fixed = TRUE), basename(entry_file),
-           "example_2_6_2.R", "code/simulations/example_2_6_2.R")
-example_file <- paths[basename(paths) == "example_2_6_2.R" & file.exists(paths)][1L]
-project_dir <- normalizePath(file.path(dirname(example_file), "../.."), mustWork = TRUE)
-functions_dir <- file.path(project_dir, "code", "functions")
-source(file.path(functions_dir, "datautil.R"), local = TRUE)
-source(file.path(functions_dir, "cd.R"), local = TRUE)
-source(file.path(functions_dir, "ols.R"), local = TRUE)
-source(file.path(functions_dir, "cross_valid_fun_n.R"), local = TRUE)
-source(file.path(functions_dir, "confidence_intervals.R"), local = TRUE)
-source(file.path(functions_dir, "visualizations.R"), local = TRUE)
+source("code/functions/datautil.R", local = TRUE)
+source("code/functions/cd.R", local = TRUE)
+source("code/functions/ols.R", local = TRUE)
+source("code/functions/cross_valid_fun_n.R", local = TRUE)
+source("code/functions/confidence_intervals.R", local = TRUE)
+source("code/functions/visualizations.R", local = TRUE)
 
 # Select gamma by five-fold cross-validation ----
 gamma_grid <- seq(0, 300, by = 0.1)
@@ -81,7 +73,7 @@ bands <- beta_path_confidence_intervals(
 )
 
 # Figure 3b: coefficient paths. Figure 3c: cross-validation risk. ----
-output_directory <- file.path(project_dir, "output", "simulations")
+output_directory <- "output/simulations"
 dir.create(output_directory, recursive = TRUE, showWarnings = FALSE)
 
 plot_beta_path(
