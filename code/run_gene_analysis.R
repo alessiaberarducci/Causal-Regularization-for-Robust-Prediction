@@ -1,4 +1,4 @@
-# Section 4.1, Figure 7. Plot the RPE1 test MSE differences.
+# Section 4.1, Figure 7. Plot the RPE1 test MSE differences and report the largest reduction.
 
 first_training <- "non-targeting"
 second_training <- c(
@@ -53,3 +53,11 @@ write_mse_difference_histogram(
   test_risks,
   file.path(rna_output_directory, "rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf")
 )
+
+mse_reduction <- test_risks$OLS - test_risks$CV
+max_reduction <- max(mse_reduction)
+genes_at_max <- test_risks$environment[mse_reduction == max_reduction]
+cat(sprintf(
+  "The largest observed reduction in MSE (OLS minus CR) is %.4f for the intervention targeting %s.\n",
+  max_reduction, paste(genes_at_max, collapse = ", ")
+))
