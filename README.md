@@ -1,7 +1,4 @@
-# Generalized Causal Regularization
-
-Code and data for the computational experiments in
-*Generalized Causal Regularization*.
+Code and data to reproduce the computational results in *Causal Regularization for Robust Prediction*.
 
 <!--
 ## Reproduce the results
@@ -34,10 +31,11 @@ the coefficient paths and panel (c) shows the cross-validation criterion.
 | 3.3.2 | Figure 5b–c · Heteroskedastic structural causal model | [example_3_3_2.R](code/simulations/example_3_3_2.R) | [`simulations/figure_05_b.pdf`](output/simulations/figure_05_b.pdf), [`simulations/figure_05_c.pdf`](output/simulations/figure_05_c.pdf) |
 | 3.4 | Figure 6b · Comparison with anchor regression | [example_4_anchor_regression.R](code/simulations/example_4_anchor_regression.R) | `simulations/figure_06.pdf` |
 | 4.1 | Figure 7 · RPE1 single-cell perturbations | [run_gene_analysis.R](code/run_gene_analysis.R) | [`rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf`](output/rna/rpe_OLS_minus_CR_MSE_histogram_n100_alternative_n2.pdf) |
-| 4.2 | Table 1 · Causal Chamber | [run_chamber.R](code/run_chamber.R) | `table_1.csv` |
+| 4.2 | Figure 8(b) · Causal Chamber classification results | [run_chamber.R](code/run_chamber.R) | `figure_08_b.csv` |
 
-Figures 1 and 8 and panel (a) of Figures 2–6 are diagrams in the manuscript.
-The simulation scripts implement the models in panel (a) of Figures 2–6.
+The manuscript contains the conceptual diagram in Figure 1 (Section 2.3) and
+the causal graphs in Figure 8(a) and panels (a) of Figures 2–6. The simulation
+scripts implement the models shown in the latter panels.
 
 ## Figure 5 · Heteroskedastic structural causal model
 
@@ -53,7 +51,7 @@ Beta(X₁, 1 − X₁), and X₂ given Y follows Beta(κY², κ(1 − Y²)).
 
 At the causal coefficient (1, 0), the squared prediction error is (Y − X₁)².
 Its expectation depends only on a and b. The script checks the constraint
-in (11) and the population risk in (13). The signed population risk
+in (9) and the population risk in (10). The signed population risk
 difference (e₁ minus e₂) is −17/840. Figure 5c shows the convexified
 cross-validation criterion.
 

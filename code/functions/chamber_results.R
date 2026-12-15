@@ -145,20 +145,20 @@ print_classification_recap <- function(recap, digits = 4L) {
   invisible(recap)
 }
 
-write_chamber_table_1 <- function(screening_results, recap, file) {
+write_chamber_figure_8b_data <- function(screening_results, recap, file) {
   if (any(screening_results$status != "ok")) {
     stop("At least one Chamber pair failed; inspect per-pair results.")
   }
   positive <- recap$positive_gamma_results
   zero <- recap$gamma_zero_results
   if (nrow(positive) < 2L || !nrow(zero)) {
-    message("Table 1 and its Welch tests require at least two positive-gamma pairs and one zero-gamma pair.")
+    message("Figure 8(b) and its Welch tests require at least two positive-gamma pairs and one zero-gamma pair.")
     return(invisible(NULL))
   }
   metrics <- c(Sensitivity = "sensitivity", Specificity = "specificity",
                Precision = "precision", `F1 score` = "F1",
                `Balanced accuracy` = "balanced_accuracy", MCC = "MCC")
-  table_1 <- data.frame(
+  figure_data <- data.frame(
     Metric = names(metrics),
     OLS = vapply(metrics, function(m) mean(positive[[paste0(m, "_OLS")]]), 0),
     CR = vapply(metrics, function(m) mean(positive[[paste0(m, "_CV")]]), 0),
@@ -172,11 +172,11 @@ write_chamber_table_1 <- function(screening_results, recap, file) {
                df = unname(test$parameter), p_value = test$p.value)
   }))
   dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
-  write.csv(table_1, file, row.names = FALSE)
-  cat("Table 1 saved to output/table_1.csv\n")
-  print(table_1, digits = 7, row.names = FALSE)
+  write.csv(figure_data, file, row.names = FALSE)
+  cat("Figure 8(b) data saved to ", file, "\n", sep = "")
+  print(figure_data, digits = 7, row.names = FALSE)
   print(reported_tests, row.names = FALSE)
   cat("Environment pairs:", nrow(screening_results), "total,", nrow(positive),
       "with positive gamma and", nrow(zero), "with zero gamma.\n")
-  invisible(table_1)
+  invisible(figure_data)
 }

@@ -6,7 +6,7 @@ n <- 1000L   # observations in each environment
 beta_true <- c(1, 0)
 gamma_grid <- seq(0, 200, by = 0.1)
 
-# X1 ~ Beta(a, b). Equation (11) links a and b. Kappa controls X2 given Y.
+# X1 ~ Beta(a, b). Equation (9) links a and b. Kappa controls X2 given Y.
 parameters <- data.frame(
   row.names = c("e1", "e2"),
   a = c(3, 4), b = c(1, 10), kappa = c(1, 4)
@@ -71,7 +71,7 @@ source(file.path(functions_dir, "visualizations.R"), local = TRUE)
 
 # Environment-specific risks at beta_CP = (1, 0) in Example 3 ----
 # E[(Y - X1)^2] = E[X1 * (1 - X1)] / 2. Kappa only affects the child X2.
-# Check the constraint (11) and the simplified risk in (13).
+# Check the constraint (9) and the simplified risk in (10).
 population_cp <- with(parameters, {
   s <- a + b
   stopifnot(isTRUE(all.equal(

@@ -1,4 +1,4 @@
-# Source this file to print the Causal Chamber results and save Table 1 in output/table_1.csv.
+# Section 4.2, Figure 8(b). Save the Causal Chamber results to output/figure_08_b.csv.
 paper_root <- local({
   # Rscript supplies --file. When source() is nested, use the innermost source file.
   file_arg <- grep("^--file=", commandArgs(), value = TRUE)
@@ -82,6 +82,6 @@ average_direct_causes <- c(
 cat("\nAverage number of direct causes identified (gamma_CV > 0):\n")
 print(average_direct_causes)
 
-table_1 <- write_chamber_table_1(
-  screening_results, classification_recap, file.path(paper_root, "output/table_1.csv")
+figure_8b_data <- write_chamber_figure_8b_data(
+  screening_results, classification_recap, file.path(paper_root, "output/figure_08_b.csv")
 )
