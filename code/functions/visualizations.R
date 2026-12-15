@@ -717,9 +717,8 @@ plot_direct_cause_graph <- function(
 }
 
 # Signed-log histogram for the RNA experiment (Figure 7).
-write_mse_difference_histogram <- function(result, file) {
-  current_data <- result$data
-  mse_difference <- current_data$OLS - current_data$CV
+write_mse_difference_histogram <- function(test_risks, file) {
+  mse_difference <- test_risks$OLS - test_risks$CV
   mse_difference <- mse_difference[is.finite(mse_difference)]
   if (!length(mse_difference)) stop("No finite MSE differences to plot.")
 
